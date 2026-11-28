@@ -24,7 +24,12 @@
       (is (= "Q1 2020" (budgets/period-description 0 budget)))
       (is (= "Q2 2020" (budgets/period-description 1 budget)))
       (is (= "Q3 2020" (budgets/period-description 2 budget)))
-      (is (= "Q4 2020" (budgets/period-description 3 budget))))))
+      (is (= "Q4 2020" (budgets/period-description 3 budget)))))
+  (testing "weekly periods"
+    (let [budget #:budget{:period [52 :week]
+                          :start-date (t/local-date 2020 1 6)}]
+      (is (= "Week of 1/6/2020" (budgets/period-description 0 budget)))
+      (is (= "Week of 1/13/2020" (budgets/period-description 1 budget))))))
 
 (def accounts
   (index-by :id

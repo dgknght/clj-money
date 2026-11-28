@@ -56,6 +56,10 @@
      :cljs (tf/unparse (tf/formatter "MMM YYYY")
               (tc/to-date-time (t/plus start-date (t/months index))))))
 
+(defmethod period-description :week
+  [index {:budget/keys [start-date]}]
+  (str "Week of " (dates/format-local-date (t/plus start-date (t/weeks index)))))
+
 (defmethod period-description :quarter
   [index {:budget/keys [start-date]}]
   (str "Q" (inc index) " " (t/year start-date)))

@@ -31,6 +31,8 @@
             [clj-money.api.transaction-items :as trx-items]
             [clj-money.api.budgets :as api]
             [clj-money.api.budget-items :as items]
+            [clj-money.api.budget-exports :as exports]
+            [clj-money.object-url :as obj-url]
             [cljs.core :as c]))
 
 (defn- load-budgets
@@ -57,6 +59,13 @@
                           (swap! page-state assoc :detailed-budget b)
                           (set-focus "account-id"))))
 
+(defn- export-budget
+  [budget]
+  (+busy)
+  (exports/export budget
+                  :callback -busy
+                  :on-success obj-url/download))
+
 (defn- budget-row
   [page-state]
   (fn [budget]
@@ -73,6 +82,10 @@
        [:button.btn.btn-sm.btn-secondary {:on-click #(load-budget-details budget page-state)
                                           :title "Click here to fill out details for this budget."}
         (icon :collection :size :small)]
+       [:button.btn.btn-sm.btn-secondary {:on-click #(export-budget budget)
+                                          :disabled @busy?
+                                          :title "Click here to export this budget as a CSV file."}
+        (icon :download :size :small)]
        [:button.btn.btn-sm.btn-danger {:on-click #(delete-budget budget page-state)
                                        :title "Click here to remove this budget."}
         (icon :x-circle :size :small)]]]]))
@@ -671,6 +684,13 @@
                    :icon :plus
                    :caption "Add"}]
 
+          [button {:html {:class "btn-secondary ms-2"
+                          :on-click #(export-budget (:detailed-budget @page-state))
+                          :disabled (or @busy?
+                                        (boolean @selected-item))
+                          :title "Click here to export this budget as a CSV file."}
+                   :icon :download
+                   :caption "Export"}]
           [button {:html {:class "btn-secondary ms-2"
                                   :on-click #(swap! page-state dissoc :detailed-budget)
                                   :disabled @busy?

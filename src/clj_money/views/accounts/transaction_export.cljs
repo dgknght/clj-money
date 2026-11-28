@@ -30,13 +30,6 @@
    :end-date (t/today)
    :fields (set (map first fields))})
 
-(defn- download
-  [blob file-name]
-  (let [a (.createElement js/document "a")]
-    (set! (.-href a) (obj-url/create blob))
-    (set! (.-download a) file-name)
-    (.click a)))
-
 (defn export-form
   "Takes an atom holding the options (see new-export) and the account whose
   transactions are exported, and calls on-done once they're downloaded or
@@ -54,7 +47,7 @@
                                            @export
                                            :callback -busy
                                            :on-success (fn [blob file-name]
-                                                         (download blob file-name)
+                                                         (obj-url/download blob file-name)
                                                          (on-done))))}
        [:h2 "Export Transactions"]
        [forms/checkbox-field

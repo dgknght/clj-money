@@ -12,3 +12,11 @@
       (a/<! (a/timeout 60000))
       (revoke url))
     url))
+
+(defn download
+  "Prompts the browser to save the blob as a file with the given name"
+  [blob file-name]
+  (let [a (.createElement js/document "a")]
+    (set! (.-href a) (create blob))
+    (set! (.-download a) file-name)
+    (.click a)))

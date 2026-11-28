@@ -85,6 +85,13 @@ into the caller's page state (issue #281).
   tradable tabs and reconciliation views still take the page state, since
   they're only used here. An account's Reconciliations button links to the
   reconciliations page (`recs/list-path`)
+- `views/budgets.cljs` - `/budgets`. Each budget in the list, and a
+  budget's details, have an Export button (issue #425) that downloads
+  `GET /api/budgets/:id/export` (`api/budget_exports.clj`, HTTP only). The
+  CSV comes from `budgets/export.clj`, built from the same `budgets/render` sections the details table shows: grouped by the
+  entity's budget tags when any budgeted account carries one (as the budget
+  report does), otherwise into income and expenses. Both CSV exports save
+  their download with `object-url/download`
 - `views/reconciliations/page.cljs` - `/reconciliations` (issue #209). Lists
   the entity's reconciliations (`GET /api/entities/:entity-id/reconciliations`),
   or one account's, chosen in a filter offcanvas or given as `?account-id=`,
