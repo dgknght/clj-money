@@ -17,6 +17,7 @@
             [clj-money.util :as util :refer [id=]]
             [clj-money.icons :refer [icon]]
             [clj-money.dates :as dates]
+            [clj-money.decimal :as d]
             [clj-money.components :refer [button
                                           load-in-chunks
                                           load-on-scroll]]
@@ -272,6 +273,16 @@
           state
           prices))
 
+(defn- with-price-change
+  "Adds to a fetched price the difference between its value and the
+  most recent price its commodity had before the fetch."
+  [commodities {:price/keys [commodity value] :as price}]
+  (if-let [previous (some #(when (id= commodity %)
+                             (get-in % [:commodity/most-recent-price :price/value]))
+                          commodities)]
+    (assoc price :change (d/- value previous))
+    price))
+
 (defn- download-prices
   [page-state]
   (when-let [commodity-ids (->> (:commodities @page-state)
@@ -285,9 +296,30 @@
                   :on-success (fn [fetched]
                                 (swap! page-state
                                        #(-> %
-                                            (receive-prices fetched)
-                                            (assoc :fetched-prices fetched)))
+                                            (assoc :fetched-prices
+                                                   (mapv (partial with-price-change
+                                                                  (:commodities %))
+                                                         fetched))
+                                            (receive-prices fetched)))
                                 (fetch-accounts)))))
+
+(defn- price-change
+  [{:keys [change]}]
+  (when change
+    (let [direction (cond
+                      (d/> change d/zero) :up
+                      (d/< change d/zero) :down)]
+      [:span.d-inline-flex.align-items-center.justify-content-end
+       {:class (case direction
+                 :up "text-success"
+                 :down "text-danger"
+                 "text-body-secondary")}
+       (when direction
+         [:span.me-1 (icon (if (= :up direction)
+                             :arrow-up
+                             :arrow-down)
+                           :size :small)])
+       (currency-format change)])))
 
 (defn- fetched-price-row
   [{:price/keys [commodity trade-date value] :as price} commodities-by-id]
@@ -296,7 +328,8 @@
     [:tr
      [:td {:title name} symbol]
      [:td.text-end (format-date trade-date)]
-     [:td.text-end (currency-format value)]]))
+     [:td.text-end (currency-format value)]
+     [:td.text-end (price-change price)]]))
 
 (defn- fetched-prices
   "Lists the prices returned by the most recent \"Fetch Prices\" request."
@@ -320,7 +353,8 @@
            [:tr
             [:th "Symbol"]
             [:th.text-end "Trade Date"]
-            [:th.text-end "Price"]]]
+            [:th.text-end "Price"]
+            [:th.text-end "Change"]]]
           [:tbody
            (->> @prices
                 (sort-by #(get-in @commodities-by-id
