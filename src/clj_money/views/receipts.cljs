@@ -288,27 +288,20 @@
                              (await-ingestion page-state ingestion)))))
 
 (defn- file-input
-  "A button that opens the file chooser and reads the receipt in the chosen
-  file, an email (an .eml file) or a PDF"
+  "The hidden input whose file chooser, opened by the File button, reads
+  the receipt in the chosen file, an email (an .eml file) or a PDF"
   [page-state]
-  [:<>
-   ; the button is the input's label, which opens its file chooser, so the
-   ; input itself, with its \"Choose File\" text, isn't shown
-   [:label.btn.btn-secondary
-    {:for "receipt-file"
-     :title "Click here to choose a PDF or an email (.eml file) holding a receipt."}
-    (icon-with-text :file-earmark-arrow-up "File" :size :small)]
-   [:input.d-none
-    {:id "receipt-file"
-     :type :file
-     :accept ".eml,message/rfc822,.pdf,application/pdf"
-     :on-change (fn [e]
-                  (let [target (.-target e)]
-                    (when-let [file (some-> target .-files (aget 0))]
-                      (ingest-receipt page-state {:blob file
-                                                  :filename (.-name file)})
-                      ; allow the same file to be chosen again
-                      (set! (.-value target) ""))))}]])
+  [:input.d-none
+   {:id "receipt-file"
+    :type :file
+    :accept ".eml,message/rfc822,.pdf,application/pdf"
+    :on-change (fn [e]
+                 (let [target (.-target e)]
+                   (when-let [file (some-> target .-files (aget 0))]
+                     (ingest-receipt page-state {:blob file
+                                                 :filename (.-name file)})
+                     ; allow the same file to be chosen again
+                     (set! (.-value target) ""))))}])
 
 (defn- reject-transaction
   [page-state]
@@ -378,6 +371,60 @@
 
 (def ^:private ingestion-settings-id "receipts-ingestion-settings")
 
+(defn- choosing-receipt?
+  "Another receipt can't be chosen while one is read, or until the
+  transaction read from it is accepted or rejected."
+  [page-state]
+  (let [{:keys [reading? ingestion]} @page-state]
+    (not (or reading? ingestion))))
+
+(defn- receipt-source
+  "A tile that opens the file chooser of the hidden input with the given id"
+  [input-id icon-id caption title]
+  [:label.btn.receipt-source {:for input-id :title title}
+   (icon icon-id :size :medium-large)
+   [:span caption]])
+
+(defn- receipt-sources
+  "The tiles that start reading a receipt from a photo or a file. Shown at
+  the top of the page so they're in view without scrolling on a small
+  screen."
+  [page-state]
+  (when (choosing-receipt? page-state)
+    [:<>
+     [:div.receipt-sources.mb-3
+      [receipt-source
+       "receipt-image" :camera-fill "Scan"
+       "Click here to take or choose a photo of a receipt."]
+      [receipt-source
+       "receipt-file" :file-earmark-arrow-up "File"
+       "Click here to choose a PDF or an email (.eml file) holding a receipt."]]
+     [file-input page-state]
+     ; reading starts as soon as an image is chosen, so the
+     ; preview and buttons of the image input aren't needed
+     [:div.d-none
+      [forms/image-input
+       page-state
+       [:receipt-image]
+       {:capture "environment"
+        ; on-change waits for the resize, which can take
+        ; several seconds for a photo taken with a phone
+        :html {:on-input #(start-reading page-state)}
+        :on-change #(ingest-receipt page-state %)
+        ; large enough to keep the fine print on a receipt legible
+        :resize {:max-dimension 2048
+                 :on-error #(abandon-reading page-state)}}]]]))
+
+(defn- form-header
+  [page-state]
+  [:div.d-flex.align-items-center.justify-content-between.mb-3
+   [:h3.mb-0 "New Transaction"]
+   (when (choosing-receipt? page-state)
+     [ingestion-settings/toggle
+      ingestion-settings-id
+      (r/cursor page-state [:ingestion-settings])
+      :class "btn-link text-body-secondary"])])
+
 (defn- receipt-form
   [page-state]
   (let [receipt (r/cursor page-state [:receipt])
@@ -388,7 +435,6 @@
         ; offered for acceptance
         reading? (r/cursor page-state [:reading?])
         ingestion (r/cursor page-state [:ingestion])
-        settings-draft (r/cursor page-state [:ingestion-settings])
         accepting? (make-reaction #(let [{:keys [receipt ingested-receipt]} @page-state]
                                      (and ingested-receipt
                                           (= receipt ingested-receipt))))]
@@ -443,7 +489,7 @@
               [:tr
                [:td.text-end {:col-span 2}
                 (format-decimal @total)]]]]
-            [:div.mb-2.d-flex.flex-wrap.align-items-center.gap-2
+            [:div.receipt-form-actions.mb-2
              (if @accepting?
                [:button.btn.btn-success
                 {:type :submit
@@ -467,33 +513,7 @@
                  :on-click (fn [_]
                              (cancel-receipt page-state)
                              (set-focus "transaction-date"))}
-                (icon-with-text :x "Cancel")])
-             ; another image can't be chosen until this transaction is
-             ; accepted or rejected
-             (when-not @ingestion
-               [:div.btn-group
-                ; opens the file chooser of the hidden image input
-                [:label.btn.btn-secondary
-                 {:for "receipt-image"
-                  :title "Click here to take or choose a photo of a receipt."}
-                 (icon-with-text :camera-fill "Scan" :size :small)]
-                [file-input page-state]
-                [ingestion-settings/toggle ingestion-settings-id settings-draft]])
-             ; reading starts as soon as an image is chosen, so the
-             ; preview and buttons of the image input aren't needed
-             (when-not @ingestion
-               [:div.d-none
-                [forms/image-input
-                 page-state
-                 [:receipt-image]
-                 {:capture "environment"
-                  ; on-change waits for the resize, which can take
-                  ; several seconds for a photo taken with a phone
-                  :html {:on-input #(start-reading page-state)}
-                  :on-change #(ingest-receipt page-state %)
-                  ; large enough to keep the fine print on a receipt legible
-                  :resize {:max-dimension 2048
-                           :on-error #(abandon-reading page-state)}}]])]]
+                (icon-with-text :x "Cancel")])]]
            [rejection-form page-state]]))))
 
 (defn- receipt-image
@@ -638,15 +658,19 @@
                    (load-historical-transactions page-state))))
     (fn []
       [:<>
-       [:h1.mt-3 "Receipts"]
-       [:div.row
+       ; the bottom nav names the page on a small screen
+       [:h1.mt-3.d-none.d-md-block "Receipts"]
+       [:div.row.mt-3.mt-md-0
         [:div.col-md-6
-         [:h3 "New Transaction"]
+         [form-header page-state]
+         [receipt-sources page-state]
          [receipt-form page-state]
          [ingestion-settings/drawer
           ingestion-settings-id
           (r/cursor page-state [:ingestion-settings])]]
-        [:div.col-md-6
+        ; when the columns stack on a small screen, separates the
+        ; form's buttons from the table below them
+        [:div.col-md-6.mt-4.mt-md-0
          (cond
            (or @reading? @ingested-receipt)
            [receipt-image page-state]

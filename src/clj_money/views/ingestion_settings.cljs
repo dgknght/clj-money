@@ -94,16 +94,18 @@
 (defn toggle
   "Renders a button that opens the receipt reading settings drawer with
   the given DOM id, and loads the entity's current settings into the
-  draft."
-  [id draft]
-  [:button.btn.btn-secondary
+  draft. The button is secondary unless a :class is given."
+  [id draft & {:keys [class]}]
+  [:button.btn
    {:type :button
+    :class (or class "btn-secondary")
     :data-bs-toggle "offcanvas"
     :data-bs-target (str "#" id)
     :aria-controls id
     :title "Click here to change how receipt images are read."
+    :aria-label "Receipt settings"
     :on-click #(reset! draft (->draft @current-entity))}
-   (icon :gear :size :small)])
+   (icon :gear)])
 
 (defn drawer
   "Renders an off-canvas drawer, docked to the right side of the screen,
