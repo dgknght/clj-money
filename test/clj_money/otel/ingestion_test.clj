@@ -1,5 +1,7 @@
 (ns clj-money.otel.ingestion-test
   (:require [clojure.test :refer [deftest is testing]]
+            [clojure.java.io :as io]
+            [clj-money.io :refer [read-bytes]]
             [clj-money.otel-helpers :refer [capture]]
             [clj-money.otel :as otel]
             [clj-money.ingestion :as ing]
@@ -175,3 +177,50 @@
                          "clj_money.ingestion.model.load_duration"
                          "clj_money.ingestion.model.eval_duration"]))
         "The input type and timings are added to the span")))
+
+(defn- traced-receipt
+  "Reads the receipt with an observable reader, returning the attributes
+  of its span"
+  [source & {:as opts}]
+  (let [{[span] :spans} (capture #(ing/read-receipt
+                                    (ing/receipt-reader (observable (fn [& _] {})))
+                                    source
+                                    {:id 1}
+                                    opts))]
+    (:attributes span)))
+
+(def ^:private content-keys
+  ["clj_money.ingestion.content.mime_type"
+   "clj_money.ingestion.content.size"
+   "clj_money.ingestion.content.width"
+   "clj_money.ingestion.content.height"
+   "clj_money.ingestion.content.text_length"])
+
+(deftest the-ingestion-id-is-added-to-the-span
+  (is (= "101"
+         ((traced-receipt "source" :ingestion-id 101) "clj_money.ingestion.id"))))
+
+(deftest an-image-read-is-added-to-the-span
+  (is (= {"clj_money.ingestion.content.mime_type" "image/jpeg"
+          "clj_money.ingestion.content.size" 23381
+          "clj_money.ingestion.content.width" 750
+          "clj_money.ingestion.content.height" 417}
+         (select-keys (traced-receipt (read-bytes (io/file "fixtures/attachment.jpg")))
+                      content-keys))))
+
+(deftest an-email-read-is-added-to-the-span
+  (is (= {"clj_money.ingestion.content.mime_type" "message/rfc822"
+          "clj_money.ingestion.content.size" 23}
+         (select-keys (traced-receipt (.getBytes "Subject: Your receipt\n\n"))
+                      content-keys))
+      "An email has no dimensions"))
+
+(deftest the-length-of-text-already-read-is-added-to-the-span
+  (is (= {"clj_money.ingestion.content.text_length" 21}
+         (select-keys (traced-receipt {:text "Subject: Your receipt" :origin :email})
+                      content-keys))))
+
+(deftest a-stream-is-not-read-for-the-span
+  (let [stream (java.io.ByteArrayInputStream. (.getBytes "%PDF-1.7"))]
+    (is (empty? (select-keys (traced-receipt stream) content-keys)))
+    (is (= 8 (.available stream)) "The stream is left for the reader")))

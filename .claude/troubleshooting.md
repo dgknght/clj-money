@@ -24,6 +24,14 @@ The `-sql` variants of tests error while `with-context` creates the entity.
 Like the `QualifiedID` assertion above, this has been caused by stale
 compiled output; `lein clean` fixed it.
 
+### `No implementation of method: :read-receipt of protocol` in API tests
+
+A test that reads a receipt through a decorator (e.g. the email reader)
+fails, logging `No implementation of method: :read-receipt of protocol:
+#'clj-money.ingestion/ReceiptReader found for class: ...$reify...`. This
+happens after `clj_money/ingestion.clj` changes (even a docstring): stale
+compiled output in `target/` holds the old protocol. Run `lein clean`.
+
 ### `PSQLException: column "..." of relation "..." does not exist` in SQL tests
 
 The `-sql` variants of tests error because the test database is missing a

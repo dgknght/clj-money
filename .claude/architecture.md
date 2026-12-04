@@ -431,8 +431,19 @@ A photo of a receipt is read by a vision model and turned into a transaction.
   composed in the config: a decorator is a provider too, whose method builds
   the reader under its `:reader` and wraps it. `::otel-ing/observable`
   (`otel/ingestion.clj`, receipts and statements) traces and measures calls,
-  attributed to the innermost reader's provider and model; `::pdf/pdf`
+  attributed to the innermost reader's provider and model, in an
+  `ingestion/read-receipt` (or `-statement`) span; `::pdf/pdf`
   (statements only) is described below. Unwrapped readers aren't measured.
+  The span carries `clj_money.ingestion.id` from the `:ingestion-id` read
+  option (the receipt-ingestion API passes it) and what the decorated
+  reader is given (`clj_money.ingestion.content.*`: `mime_type`, `size`,
+  `width`/`height` via `transform/dimensions`, or `text_length` for text
+  already read; a stream is left unread). The Gemini reader adds what only
+  it knows, via `otel/current-span` (issue #435): `gen_ai.request.model`
+  and `clj_money.ingestion.timeout_ms` (defaults included), the `attempts`
+  and last `http.response.status_code`, `gen_ai.response.finish_reasons`,
+  and for an error response Gemini's
+  `clj_money.ingestion.error.status`/`.message`
   `ingestion/ref.clj` requires every provider's namespace so the methods load
 - Ollama models are given a receipt's contents rather than the image, by one
   of two receipt decorators (issue #208): `::ocr/ocr` (`ingestion/ocr.clj`)
@@ -518,7 +529,8 @@ error. When the image's content isn't in image storage, it fails with
 `:failure-reason :image-missing`. Any other failure has no reason.
 - `api/receipt_ingestions.clj` - `POST /api/entities/:entity-id/receipt-ingestions`
   takes the image (multipart, `image`), creates the receipt-ingestion and
-  reads the receipt in a `future` with the `:receipt-reader` component. When
+  reads the receipt in a `future` with the `:receipt-reader` component,
+  passing its id as `:ingestion-id`. When
   complete, `:receipt-ingestion/receipt` holds the result in the receipt
   form's `:receipt/...` shape (accounts as refs), stored as edn.
   `GET /api/receipt-ingestions/:id` is polled by the client

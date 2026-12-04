@@ -1,5 +1,8 @@
 (ns clj-money.otel.ingestion
   (:require [clj-money.otel :as otel :refer [with-tracing]]
+            [clj-money.content-type :as ct]
+            [clj-money.images.transform :as transform]
+            [clj-money.mime :as mime]
             [clj-money.ingestion :as ing]))
 
 ; Instrument names and attributes follow the OpenTelemetry semantic
@@ -66,9 +69,36 @@
   [started]
   (/ (- (System/nanoTime) started) 1e9))
 
+(defn- mime-type
+  [content]
+  (or (ct/sniff content)
+      (when (mime/message? content) "message/rfc822")
+      "unknown"))
+
+(defn- trace-source
+  "Adds what the decorated reader is given to the span: the type, size and
+  dimensions of an image or other file, or the length of text already read
+  (e.g., an email's body). A stream is left unread."
+  [span source]
+  (cond
+    (bytes? source)
+    (let [{:keys [width height]} (transform/dimensions source)]
+      (otel/set-attribute span :clj-money :ingestion :content :mime-type (mime-type source))
+      (otel/set-attribute span :clj-money :ingestion :content :size (long (alength ^bytes source)))
+      (when width
+        (otel/set-attribute span :clj-money :ingestion :content :width (long width))
+        (otel/set-attribute span :clj-money :ingestion :content :height (long height))))
+
+    (string? (:text source))
+    (otel/set-attribute span :clj-money :ingestion :content :text-length
+                        (long (count (:text source))))))
+
 (defn- observe
-  [document read-fn {::ing/keys [provider] :keys [model]} opts]
+  [document read-fn source {::ing/keys [provider] :keys [model]} opts]
   (with-tracing [span (str "ingestion/read-" document)]
+    (when-let [id (:ingestion-id opts)]
+      (otel/set-attribute span :clj-money :ingestion :id (str id)))
+    (trace-source span source)
     (let [attributes {"gen_ai.operation.name" "generate_content"
                       "clj_money.ingestion.document" document
                       "gen_ai.provider.name" (some-> provider name)
@@ -93,6 +123,8 @@
 (defn- observable-receipt-reader
   "Decorates the receipt reader so that each call to the model is traced and
   its duration and token usage are exported as metrics. A reader reports
+  The span also carries the :ingestion-id given in the options, and what
+  the reader is given (see trace-source). A reader reports
   token usage by attaching :clj-money.ingestion/usage metadata to the
   result, with the keys :model, :input-tokens, and :output-tokens, and,
   optionally, :input-type (\"text\" or \"image\") and :durations, the
@@ -104,6 +136,7 @@
     (read-receipt [_ source entity opts]
       (observe "receipt"
                #(ing/read-receipt reader source entity opts)
+               source
                config
                opts))
     ing/Closeable
@@ -118,6 +151,7 @@
     (read-statement [_ source entity opts]
       (observe "statement"
                #(ing/read-statement reader source entity opts)
+               source
                config
                opts))
     ing/Closeable

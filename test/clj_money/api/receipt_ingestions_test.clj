@@ -153,10 +153,12 @@
                                  :content-type "message/rfc822"
                                  :reader (ing/receipt-reader {::ing/provider ::email/email
                                                               :reader inner}))
-          [[contents]] (:read-receipt (hlp/calls inner))]
+          [[contents _ opts]] (:read-receipt (hlp/calls inner))]
       (is (http-created? response))
       (is (= :email (:origin contents))
           "The text of the email is read")
+      (is (= (:id retrieved) (:ingestion-id opts))
+          "The reader is given the ingestion's id, to trace")
       (is (comparable? #:receipt-ingestion{:status :complete}
                        retrieved)
           "The receipt is read")

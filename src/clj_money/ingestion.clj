@@ -12,7 +12,10 @@
                        :model \"qwen3:8b\"}}}")
 
 (defprotocol ReceiptReader
-  (read-receipt [_ source entity opts] "Read a receipt from photo, pdf, or email."))
+  (read-receipt [_ source entity opts]
+    "Read a receipt from photo, pdf, or email. opts may include the
+    :ingestion-id of the record the receipt is read for, which is traced
+    (see clj-money.otel.ingestion)."))
 
 (defprotocol StatementReader
   (read-statement [_ source entity opts]

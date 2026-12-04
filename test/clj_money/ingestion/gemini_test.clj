@@ -2,6 +2,8 @@
   (:require [clojure.test :refer [deftest is]]
             [cheshire.core :as json]
             [clj-http.client :as http]
+            [clj-money.otel :refer [with-tracing]]
+            [clj-money.otel-helpers :refer [capture]]
             [clj-money.ingestion :as ing]
             [clj-money.ingestion.gemini :as gemini]))
 
@@ -200,3 +202,57 @@
                         (gemini/handle-success-response
                           {:promptFeedback {:blockReason "SAFETY"}}
                           "statement"))))
+
+(defn- traced-read
+  "Reads the receipt within a span, as clj-money.otel.ingestion does, and
+  returns the span's attributes"
+  [post content & {:as config}]
+  (let [reader (ing/receipt-reader (merge {::ing/provider ::gemini/gemini
+                                           :api-key "secret"}
+                                          config))
+        {[span] :spans} (with-redefs [http/post post
+                                      gemini/pause (constantly nil)]
+                          (capture #(with-tracing [_ "ingestion/read-receipt"]
+                                      (ing/read-receipt reader content {:id 1} {}))))]
+    (:attributes span)))
+
+(deftest a-read-is-traced-with-the-request-and-response
+  (let [[post] (respond-in-turn 503 200)]
+    (is (= {"gen_ai.request.model" "gemini-test"
+            "clj_money.ingestion.timeout_ms" 240000
+            "clj_money.ingestion.attempts" 2
+            "http.response.status_code" 200
+            "gen_ai.response.finish_reasons" ["STOP"]}
+           (traced-read post
+                        jpeg
+                        :model "gemini-test"
+                        :timeout-ms 240000)))))
+
+(deftest the-default-model-and-timeout-are-traced
+  (let [[post] (respond-in-turn 200)]
+    (is (= {"gen_ai.request.model" "gemini-3.6-flash"
+            "clj_money.ingestion.timeout_ms" 120000}
+           (select-keys (traced-read post jpeg)
+                        ["gen_ai.request.model"
+                         "clj_money.ingestion.timeout_ms"])))))
+
+(deftest an-error-response-is-traced
+  (is (= {"http.response.status_code" 429
+          "clj_money.ingestion.error.status" "RESOURCE_EXHAUSTED"
+          "clj_money.ingestion.error.message" "Quota exceeded"}
+         (select-keys (traced-read (constantly {:status 429
+                                                :body {:error {:status "RESOURCE_EXHAUSTED"
+                                                               :message "Quota exceeded"}}})
+                                   jpeg
+                                   :max-attempts 1)
+                      ["http.response.status_code"
+                       "clj_money.ingestion.error.status"
+                       "clj_money.ingestion.error.message"]))))
+
+(deftest an-incomplete-response-is-traced
+  (is (= ["MAX_TOKENS"]
+         ((traced-read (constantly {:status 200
+                                    :body {:candidates [{:content {:parts [{:text "{\"tot"}]}
+                                                         :finishReason "MAX_TOKENS"}]}})
+                       jpeg)
+          "gen_ai.response.finish_reasons"))))

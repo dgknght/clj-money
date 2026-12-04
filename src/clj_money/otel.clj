@@ -2,7 +2,7 @@
   (:require [clojure.string :as string]
             [camel-snake-kebab.core :refer [->snake_case_string]])
   (:import io.opentelemetry.api.GlobalOpenTelemetry
-           [io.opentelemetry.api.common Attributes AttributesBuilder]
+           [io.opentelemetry.api.common AttributeKey Attributes AttributesBuilder]
            [io.opentelemetry.api.metrics
             Meter
             DoubleHistogram
@@ -21,10 +21,22 @@
        (string/join ".")))
 
 (defn set-attribute
+  "Sets an attribute on the span, its key made of the keys given, joined
+  with dots, and its value the last argument. A sequence of values is set
+  as an array of strings."
   [^Span span & keys-and-val]
   (let [k (->attribute-key (butlast keys-and-val))
         v (last keys-and-val)]
-    (.setAttribute span k v)))
+    (if (sequential? v)
+      (.setAttribute span (AttributeKey/stringArrayKey k) (mapv str v))
+      (.setAttribute span k v))))
+
+(defn current-span
+  "Returns the span that's current on this thread, e.g., the one started by
+  with-tracing in a caller, or an invalid span (which ignores what's set
+  on it) if there's none"
+  ^Span []
+  (Span/current))
 
 (defn record-exception
   [^Span span ^Throwable e]

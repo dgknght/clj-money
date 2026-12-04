@@ -10,6 +10,7 @@
             [clj-money.base64 :as base64]
             [clj-money.content-type :as ct]
             [clj-money.io :refer [read-bytes]]
+            [clj-money.otel :as otel]
             [clj-money.ingestion.receipts :as rcpts]
             [clj-money.ingestion.statements :as stmts]
             [clj-money.ingestion :as ing]))
@@ -52,15 +53,19 @@
                                              {:thinkingLevel (str/upper-case
                                                                (name thinking-level))}))})
 
+(def ^:private default-model "gemini-3.6-flash")
+
+(def ^:private default-timeout-ms 120000) ; 2 minutes
+
 (defn- url
   [{:keys [model]
-    :or {model "gemini-3.6-flash"}}]
+    :or {model default-model}}]
   (format "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
           model))
 
 (defn- post
   [req-body {:keys [api-key timeout-ms]
-             :or {timeout-ms 120000} ; 2 minutes
+             :or {timeout-ms default-timeout-ms}
              :as opts}]
   (-> (http/post (url opts)
                  {:content-type "application/json"
@@ -92,7 +97,10 @@
              :as opts}]
   (loop [attempt 1
          delay-ms retry-delay-ms]
-    (let [{:keys [status] :as response} (post req-body opts)]
+    (let [{:keys [status] :as response} (post req-body opts)
+          span (otel/current-span)]
+      (otel/set-attribute span :clj-money :ingestion :attempts (long attempt))
+      (otel/set-attribute span "http" "response" "status_code" (long status))
       (if (and (retryable? status)
                (< attempt max-attempts))
         (do
@@ -109,7 +117,12 @@
   ([{:keys [candidates promptFeedback usageMetadata modelVersion] :as body} document]
    (log/debugf "result: %s" (with-out-str (pprint body)))
    (let [{:keys [finishReason content]} (first candidates)
-         text (some :text (:parts content))]
+         text (some :text (:parts content))
+         span (otel/current-span)]
+     (when finishReason
+       (otel/set-attribute span "gen_ai" "response" "finish_reasons" [finishReason]))
+     (when-let [reason (:blockReason promptFeedback)]
+       (otel/set-attribute span :clj-money :ingestion :block-reason reason))
      (when (= "MAX_TOKENS" finishReason)
        (throw (ex-info (format "The model ran out of output tokens before finishing the %s." document)
                        {:finish-reason finishReason
@@ -135,24 +148,42 @@
 (defn- handle-failure-response
   [status body]
   (log/errorf "Error accessing the Gemini API (%s): %s" status body)
-  (let [message (get-in body [:error :message])]
+  (let [{error-status :status :keys [message]} (:error body)
+        span (otel/current-span)]
+    (when error-status
+      (otel/set-attribute span :clj-money :ingestion :error :status error-status))
+    (when message
+      (otel/set-attribute span :clj-money :ingestion :error :message message))
     (throw (ex-info (cond-> "Error accessing the Gemini API."
                       message (str " " message))
                     {:status status
+                     :error-status error-status
                      :error message}))))
+
+(defn- trace-request
+  "Adds the model and timeout, defaults included, to the current span (see
+  clj-money.otel.ingestion, which adds the content sent)"
+  [{:keys [model timeout-ms]
+    :or {model default-model
+         timeout-ms default-timeout-ms}}]
+  (let [span (otel/current-span)]
+    (otel/set-attribute span "gen_ai" "request" "model" model)
+    (otel/set-attribute span :clj-money :ingestion :timeout-ms (long timeout-ms))))
 
 (defn- read-document
   [source document prompt schema opts]
-  (let [{:keys [status body]} (generate (request-body (if (map? source)
-                                                        source
-                                                        (read-bytes source))
-                                                      prompt
-                                                      schema
-                                                      opts)
-                                        opts)]
-    (if (<= 200 status 299)
-      (handle-success-response body document)
-      (handle-failure-response status body))))
+  (let [content (if (map? source)
+                  source
+                  (read-bytes source))]
+    (trace-request opts)
+    (let [{:keys [status body]} (generate (request-body content
+                                                        prompt
+                                                        schema
+                                                        opts)
+                                          opts)]
+      (if (<= 200 status 299)
+        (handle-success-response body document)
+        (handle-failure-response status body)))))
 
 (defn- read-receipt*
   [source entity {:keys [account-options] :as opts}]

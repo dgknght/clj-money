@@ -6,7 +6,7 @@
            java.awt.image.BufferedImage
            [java.io ByteArrayInputStream ByteArrayOutputStream]
            [java.nio ByteBuffer ByteOrder]
-           javax.imageio.ImageIO))
+           [javax.imageio ImageIO ImageReader]))
 
 (def ^:private orientation-tag 0x0112)
 
@@ -55,6 +55,24 @@
               :else (recur (+ offset 2 length))))))
       ; a malformed header is read as it is, as it would be without this
       (catch IndexOutOfBoundsException _ nil))))
+
+(defn dimensions
+  "Returns the image's dimensions, {:width w :height h}, read from its
+  header without decoding it, or nil if it isn't an image ImageIO can read
+  (e.g., a PDF)"
+  [^bytes image]
+  (with-open [input (ImageIO/createImageInputStream (ByteArrayInputStream. image))]
+    (let [readers (ImageIO/getImageReaders input)]
+      (when (.hasNext readers)
+        (let [^ImageReader reader (.next readers)]
+          (try
+            (.setInput reader input true true)
+            {:width (.getWidth reader 0)
+             :height (.getHeight reader 0)}
+            ; a truncated or malformed image has no dimensions to report
+            (catch Exception _ nil)
+            (finally
+              (.dispose reader))))))))
 
 (defn- decode
   ^BufferedImage [^bytes image]

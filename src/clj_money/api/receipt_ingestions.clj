@@ -74,7 +74,8 @@
         receipt (ing/read-receipt reader
                                   content
                                   entity
-                                  {:account-options account-opts})]
+                                  {:account-options account-opts
+                                   :ingestion-id (:id ingestion)})]
     ; an uploaded email may turn out not to be a receipt
     (if (false? (:is-receipt receipt))
       (entities/put (assoc ingestion
