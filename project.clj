@@ -42,7 +42,7 @@
                          [io.netty/netty-transport-native-unix-common "4.2.21.Final"]
                          [io.airlift/aircompressor "2.0.3"] ; via carmine's nippy
                          [org.jsoup/jsoup "1.24.1"]]        ; via hickory
-  :dependencies [[org.clojure/clojure "1.12.7" :exclusions [org.clojure/tools.reader]]
+  :dependencies [[org.clojure/clojure "1.12.8" :exclusions [org.clojure/tools.reader]]
                  [org.clojure/tools.logging "1.3.2" :exclusions [org.clojure/tools.reader]]
                  [org.clojure/core.async "1.9.865" :exclusions [org.clojure/tools.reader]]
                  [org.clojure/tools.cli "1.4.256" :exclusions [org.clojure/tools.reader]]
@@ -69,7 +69,7 @@
                  [clojure.java-time "1.4.3"]
                  [org.apache.pdfbox/pdfbox "3.0.8" :exclusions [commons-io
                                                             commons-logging]]
-                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.0" :exclusions [org.apache.pdfbox/pdfbox
+                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.4" :exclusions [org.apache.pdfbox/pdfbox
                                                                        commons-logging]]
                  [org.apache.commons/commons-fileupload2-javax "2.0.0-M5" :exclusions [commons-io]]
                  [ring "1.15.6" :exclusions [commons-codec
@@ -194,7 +194,7 @@
                    com.fasterxml.jackson.core/jackson-core
                    lein-doo]]
                  [lambdaisland/uri "1.19.155"]
-                 [com.taoensso/carmine "3.7.0" :exclusions [org.clojure/tools.reader commons-codec]]
+                 [com.taoensso/carmine "3.8.0" :exclusions [org.clojure/tools.reader commons-codec]]
                  [stowaway "0.2.18" :exclusions [com.github.seancorfield/honeysql org.clojure/spec.alpha org.clojure/clojure potemkin org.clojure/core.specs.alpha org.clojure/tools.logging org.clojure/clojurescript]]
                  [io.opentelemetry/opentelemetry-api "1.68.0"]
                  [org.clojure/data.csv "1.1.1"]
@@ -202,8 +202,8 @@
                  [org.jsoup/jsoup] ; version managed above
                  [org.eclipse.angus/angus-mail "2.0.5"]
                  [com.cognitect.aws/api "0.8.847"]
-                 [com.cognitect.aws/endpoints "871.2.59.1"]
-                 [com.cognitect.aws/s3 "871.2.55.11"]
+                 [com.cognitect.aws/endpoints "871.2.59.14"]
+                 [com.cognitect.aws/s3 "871.2.59.14"]
                  [integrant "1.0.1"]]
   :repl-options {:init-ns clj-money.repl
                  :welcome (println "Welcome to better money management!")}
