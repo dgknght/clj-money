@@ -2,7 +2,7 @@
 java = "temurin-25"
 node = "26"
 leiningen = "2.11.2"
-clj-kondo = "v2026.10.26"
+clj-kondo = "v2026.12.01"
 caddy = "2.11.9"
 
 [tasks.lint]
