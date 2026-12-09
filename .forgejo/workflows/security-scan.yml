@@ -24,25 +24,46 @@ jobs:
         uses: https://data.forgejo.org/actions/checkout@v7
         with:
           fetch-depth: 0
+      # The scanner binaries only change when the versions above do. Trivy's
+      # vulnerability databases aren't cached: they're rebuilt every few
+      # hours, so a week-old copy would always be refreshed anyway.
+      - name: Cache scanners
+        id: cache-scanners
+        uses: https://code.forgejo.org/actions/cache@v6
+        with:
+          path: ~/.cache/security-scanners
+          key: ${{ runner.os }}-scanners-trivy-${{ env.TRIVY_VERSION }}-gitleaks-${{ env.GITLEAKS_VERSION }}
       - name: Install scanners
+        env:
+          CACHE_HIT: ${{ steps.cache-scanners.outputs.cache-hit }}
         run: |
           set -euo pipefail
           which jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq)
-          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP"
+          bin=~/.cache/security-scanners
+          mkdir -p "$bin"
+          echo "$bin" >> "$FORGEJO_PATH"
+
+          if [ "$CACHE_HIT" = "true" ] && [ -x "$bin/trivy" ] && [ -x "$bin/gitleaks" ]; then
+            echo "Using cached scanners"
+            exit 0
+          fi
+
+          # Fail a stalled download instead of hanging the job, and retry it
+          fetch=(curl -sfL --connect-timeout 20 --retry 3 --retry-all-errors
+                 --speed-limit 10000 --speed-time 60)
+          cd "$RUNNER_TEMP"
 
           trivy_tgz="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          curl -sfLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${trivy_tgz}"
-          curl -sfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt" \
+          "${fetch[@]}" -O "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${trivy_tgz}"
+          "${fetch[@]}" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt" \
             | grep " ${trivy_tgz}\$" | sha256sum -c -
-          tar -xzf "$trivy_tgz" -C bin trivy
+          tar -xzf "$trivy_tgz" -C "$bin" trivy
 
           gitleaks_tgz="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${gitleaks_tgz}"
-          curl -sfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" \
+          "${fetch[@]}" -O "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${gitleaks_tgz}"
+          "${fetch[@]}" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" \
             | grep " ${gitleaks_tgz}\$" | sha256sum -c -
-          tar -xzf "$gitleaks_tgz" -C bin gitleaks
-
-          echo "$RUNNER_TEMP/bin" >> "$FORGEJO_PATH"
+          tar -xzf "$gitleaks_tgz" -C "$bin" gitleaks
       - name: Scan the published image
         # Covers the Debian packages and every jar in the image, including
         # the dependencies bundled into the uberjar
