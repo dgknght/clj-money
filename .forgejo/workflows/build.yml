@@ -9,7 +9,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: podman
     env:
       # env/test/config.edn ignores environment variables, so override it
       # with JVM system properties
@@ -49,12 +49,22 @@ jobs:
           key: ${{ runner.os }}-lein-${{ hashFiles('project.clj') }}
           restore-keys: |
             ${{ runner.os }}-lein-
+      # The podman label's image (dgknght/oci-images, forgejo-runner/)
+      # already has JDK 25 as the default java and Leiningen 2.12.0, so only
+      # clj-kondo is downloaded here
       - name: Install clojure tools
         uses: https://git.dgknght.com/dgknght/setup-clojure@v1
         with:
-          java-version: 25
-          lein-version: 2.12.0
+          install-java: false
+          install-lein: false
           clj-kondo-version: '2026.01.19'
+      - name: Check the image's Java and Leiningen versions
+        run: |
+          set -euo pipefail
+          java=$(java -version 2>&1); echo "$java"
+          lein=$(lein version); echo "$lein"
+          grep -q 'version "25' <<<"$java"
+          grep -q '^Leiningen 2\.12\.0 ' <<<"$lein"
       - name: Install dependencies
         run: lein deps
       - name: Lint with clj-kondo
