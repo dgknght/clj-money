@@ -15,18 +15,34 @@ RUN mkdir -p /usr/src/clj-money
 WORKDIR /usr/src/clj-money
 COPY . .
 
-FROM util AS build
+# Dependencies get their own layers ahead of the source, so that a source
+# change doesn't invalidate them and the publish job's layer cache (see
+# .forgejo/workflows/build.yml) can reuse them
+FROM psql AS build
 RUN apt-get install --yes nodejs npm imagemagick && \
     npm install --global sass@1.83.4
+WORKDIR /usr/src/clj-money
+
+# Resolves the default profiles, which cover both fig:prod and uberjar
+COPY project.clj .
+RUN lein deps
+
+# The postinstall script bundles source files from src/js, which aren't
+# copied yet, so it runs after the source below
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+
+COPY . .
 
 RUN convert -background none -resize 192x192 resources/public/images/logo.svg resources/public/images/icon-192.png && \
     convert -background none -resize 512x512 resources/public/images/logo.svg resources/public/images/icon-512.png && \
     convert -background none -resize 180x180 resources/public/images/logo.svg resources/public/images/apple-touch-icon.png
 
-# npm ci also bundles the browser libraries in src/js (see src/deps.cljs) and
-# installs the Bootstrap SCSS that build:css compiles against
-RUN mkdir resources/public/css && \
-    npm ci && \
+# rebuild runs the install scripts skipped above: esbuild's, and the
+# project's postinstall, which bundles the browser libraries in src/js (see
+# src/deps.cljs)
+RUN mkdir -p resources/public/css && \
+    npm rebuild && \
     npm run build:css && \
     lein do fig:prod, uberjar
 

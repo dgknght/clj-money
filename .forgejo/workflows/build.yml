@@ -115,6 +115,15 @@ jobs:
     env:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+      # Podman's storage is discarded with the job container, so build layers
+      # are cached in Forgejo's package registry on the LAN instead. Buildah
+      # tags each cached layer by the digest of the step that made it, so
+      # both targets share one repo, and with it the stages they have in
+      # common. The token needs package write scope
+      CACHE_REGISTRY: git.dgknght.com
+      CACHE_REPO: git.dgknght.com/dgknght/clj-money-cache
+      PACKAGES_USERNAME: ${{ secrets.PACKAGES_USERNAME }}
+      PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
     steps:
       - name: Check out the repo
         uses: https://data.forgejo.org/actions/checkout@v7
@@ -122,9 +131,20 @@ jobs:
           ref: v${{ needs.tag.outputs.timestamp }}
       - name: Log into docker hub
         run: echo "$DOCKER_PASSWORD" | podman login -u "$DOCKER_USERNAME" --password-stdin docker.io
+      # Without the secrets, build without the cache rather than fail
+      - name: Log into the layer cache registry
+        if: env.PACKAGES_TOKEN != ''
+        run: echo "$PACKAGES_TOKEN" | podman login -u "$PACKAGES_USERNAME" --password-stdin "$CACHE_REGISTRY"
+      # The TTL rebuilds every layer at least weekly, so the apt-get upgrade
+      # in the Dockerfile still picks up security fixes
       - name: Build the docker image
         run: |
+          cache=()
+          if [ -n "$PACKAGES_TOKEN" ]; then
+            cache=(--layers --cache-ttl 168h --cache-from "$CACHE_REPO" --cache-to "$CACHE_REPO")
+          fi
           podman build \
+            "${cache[@]}" \
             --target ${{ matrix.target }} \
             -f ./Dockerfile \
             -t ${{ matrix.image }}:latest \

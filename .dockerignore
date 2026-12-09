@@ -1,0 +1,6 @@
+# Local-only directories (all gitignored) that the Dockerfile's COPY . .
+# shouldn't pick up: the build stage installs its own node_modules, and
+# log can grow to gigabytes
+node_modules
+target
+log
