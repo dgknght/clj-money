@@ -354,6 +354,7 @@
        [pending-attachment-form page-state]
        (when @allocation
          [asset-allocation allocation
+          :commodities @commodities
           :hide-zero-balances? @hide-zero-balances?
           :on-save on-account-save
           :on-cancel close-account-form])])))

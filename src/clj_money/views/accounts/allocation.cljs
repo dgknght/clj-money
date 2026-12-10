@@ -4,9 +4,10 @@
 
   The caller owns an atom (or cursor) holding the allocation, started with
   new-allocation, and renders
-  [asset-allocation allocation :hide-zero-balances? ... :on-save ...
-  :on-cancel ...]. The form saves the account's allocations itself and
-  passes the result to :on-save."
+  [asset-allocation allocation :commodities ... :hide-zero-balances? ...
+  :on-save ... :on-cancel ...]. :commodities maps the ids of the entity's
+  commodities to the commodities. The form saves the account's allocations
+  itself and passes the result to :on-save."
   (:require [reagent.core :as r]
             [reagent.ratom :refer [make-reaction]]
             [reagent.format :refer [currency-format]]
@@ -18,7 +19,8 @@
             [clj-money.components :refer [button]]
             [clj-money.api.accounts :as accounts]
             [clj-money.api.lots :as lots]
-            [clj-money.accounts :refer [allocate]]
+            [clj-money.accounts :refer [allocate
+                                        system-tagged?]]
             [clj-money.state :refer [accounts
                                      accounts-by-id
                                      current-entity
@@ -88,6 +90,15 @@
                      "text-success")}
      (currency-format est-gain)]))
 
+(defn- account-caption
+  "The symbol of the commodity held in a tradable account (e.g., VTI), with
+  the account's name in its tool tip, otherwise the account's name"
+  [{:account/keys [name commodity] :as account} commodities]
+  (if-let [sym (when (system-tagged? account :tradable)
+               (get-in commodities [(:id commodity) :commodity/symbol]))]
+    [:span {:title name} sym]
+    name))
+
 (defn- asset-allocation-row
   [{:keys [account
            adj-value
@@ -96,12 +107,12 @@
            current-value
            current-percentage]}
    parent
-   hide-zero-balances?]
+   {:keys [commodities hide-zero-balances?]}]
   ^{:key (str "asset-allocation-row-" (:id account))}
   [:tr {:class (when (and (decimal/zero? (:account/quantity account 0M))
                           hide-zero-balances?)
                  "d-none")}
-   [:td (:account/name account)]
+   [:td (account-caption account commodities)]
    [:td.text-end [forms/decimal-input parent [:account/allocations (:id account)]]]
    [:td.text-end.d-none.d-lg-table-cell (currency-format target-value)]
    [:td.text-end.d-none.d-lg-table-cell (format-percent current-percentage)]
@@ -135,7 +146,7 @@
                                               "text-success"
                                               "text-danger"))]
     (load-lots @account account-lots)
-    (fn [_allocation & {:keys [hide-zero-balances? on-save on-cancel]}]
+    (fn [_allocation & {:keys [on-save on-cancel] :as opts}]
       [:form#allocation-form
        {:no-validate true
         :on-submit (fn [e]
@@ -173,7 +184,7 @@
          [:tbody
           (if (seq @allocations)
             (->> @allocations
-                 (map #(asset-allocation-row % account hide-zero-balances?))
+                 (map #(asset-allocation-row % account opts))
                  doall)
             [:tr [:td {:col-span 7} "This account has no child accounts."]])]
          [:tfoot

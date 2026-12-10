@@ -18,6 +18,7 @@
             [clj-money.views.accounts.filter-test]
             [clj-money.views.accounts.page-test]
             [clj-money.views.accounts.bulk-edit-test]
+            [clj-money.views.accounts.allocation-test]
             [clj-money.views.reconciliations-test]
             [clj-money.views.statement-upload-test]
             [clj-money.views.budgets-test]
@@ -53,6 +54,7 @@
     'clj-money.views.accounts.filter-test
     'clj-money.views.accounts.page-test
     'clj-money.views.accounts.bulk-edit-test
+    'clj-money.views.accounts.allocation-test
     'clj-money.views.reconciliations-test
     'clj-money.views.statement-upload-test
     'clj-money.views.budgets-test
