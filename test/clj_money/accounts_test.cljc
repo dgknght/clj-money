@@ -206,45 +206,26 @@
         adjustments (accounts/allocate (accounts :ira)
                                             accounts)]
     (is (= [[:commodities (d -3200)]
-            [:gold (d 700)]
+            [:gold (d 800)]
             [:int-term-bonds (d 1100)]
-            [:long-term-bonds (d 800)]
+            [:long-term-bonds (d 700)] ; the largest target absorbs the rounding error
             [:stocks (d 600)]]
            (->> adjustments
                 (sort-by (comp :id :account))
                 (map (juxt (comp :id :account) :adj-value))))
         "The adjusted values are included in the return")
-    #_(is (= [{:account (accounts :commodities)
-             :target-percentage (d 7.5)
-             :target-value (d 35111.45625)
-             :current-percentage (d 0.0818)
-             :current-value (d 38316.93)
-             :adj-value (d -3200)}
-            {:account (accounts :gold)
-             :target-percentage (d 7.5)
-             :target-value (d 35111.45625)
-             :current-percentage (d 0.0733)
-             :current-value (d 34309.80)
-             :adj-value (d 700)}
-            {:account (accounts :int-term-bonds)
-             :target-percentage (d 15)
-             :target-value (d 70222.9125)
-             :current-percentage (d 0.148)
-             :current-value (d 69167.10)
-             :adj-value (d 1100)}
-            {:account (accounts :long-term-bonds)
-             :target-percentage (d 40)
-             :target-value (d 187261.10)
-             :current-percentage (d 0.398)
-             :current-value (d 186505.13)
-             :adj-value (d 800)}
-            {:account (accounts :stocks)
-             :target-percentage (d 30)
-             :target-value (d 140445.825)
-             :current-percentage (d 0.299)
-             :current-value (d 139853.78)
-             :adj-value (d 600)}]
-           (sort-by (comp :id :account) adjustments)))
+    (is (= [[:commodities (d 35111.45625) (d 38316.93) (d 0.0818)]
+            [:gold (d 35111.45625) (d 34309.80) (d 0.0733)]
+            [:int-term-bonds (d 70222.9125) (d 69167.10) (d 0.1477)]
+            [:long-term-bonds (d 187261.10) (d 186505.13) (d 0.3984)]
+            [:stocks (d 140445.825) (d 139853.78) (d 0.2987)]]
+           (->> adjustments
+                (sort-by (comp :id :account))
+                (map (juxt (comp :id :account)
+                           :target-value
+                           :current-value
+                           :current-percentage))))
+        "The target and current values are based on the total less the parent's cash")
     (is (dec/zero? (->> adjustments
                     (map :adj-value)
                     (reduce dec/+ (d 0))))
@@ -289,37 +270,18 @@
                 (sort-by (comp :id :account))
                 (map (juxt (comp :id :account) :adj-value))))
         "The adjustment values are included in the return")
-    #_(is (= [{:account (accounts :commodities)
-             :target-percentage (d 7.5)
-             :target-value (d 34361.45625)
-             :current-percentage (d 0.0836)
-             :current-value (d 38316.93)
-             :adj-value (d -4000)}
-            {:account (accounts :gold)
-             :target-percentage (d 7.5)
-             :target-value (d 34361.45625)
-             :current-percentage (d 0.0749) ; TODO: multiply this by 100 also?
-             :current-value (d 34309.80)
-             :adj-value (d 0)}
-            {:account (accounts :int-term-bonds)
-             :target-percentage (d 15)
-             :target-value (d 68722.9125)
-             :current-percentage (d 0.151)
-             :current-value (d 69167.10)
-             :adj-value (d -400)}
-            {:account (accounts :long-term-bonds)
-             :target-percentage (d 40)
-             :target-value (d 183261.100)
-             :current-percentage (d 0.407)
-             :current-value (d 186505.13)
-             :adj-value (d -3200)}
-            {:account (accounts :stocks)
-             :target-percentage (d 30)
-             :target-value (d 137445.825)
-             :current-percentage (d 0.305)
-             :current-value (d 139853.78)
-             :adj-value (d -2400)}]
-           (sort-by (comp :id :account) adjustments)))
+    (is (= [[:commodities (d 34361.45625) (d 38316.93) (d 0.0836)]
+            [:gold (d 34361.45625) (d 34309.80) (d 0.0749)]
+            [:int-term-bonds (d 68722.9125) (d 69167.10) (d 0.1510)]
+            [:long-term-bonds (d 183261.10) (d 186505.13) (d 0.4071)]
+            [:stocks (d 137445.825) (d 139853.78) (d 0.3053)]]
+           (->> adjustments
+                (sort-by (comp :id :account))
+                (map (juxt (comp :id :account)
+                           :target-value
+                           :current-value
+                           :current-percentage))))
+        "The target and current values are based on the total less the parent's cash and the withdrawal")
     (is (= (dec/- (d 0) withdrawal)
            (->> adjustments
                 (map :adj-value)
@@ -350,6 +312,41 @@
                 (map :adj-value)
                 (reduce dec/+)))
         "The net change is the cash not held back")))
+
+;; :treasuries has no allocation (a target of zero isn't saved), and :stocks
+;; is nearly on target. Its value must be sold, without the shortfall in the
+;; other adjustments being taken from :stocks.
+(deftest reallocate-a-child-without-an-allocation
+  (let [accounts {:ira {:id :ira
+                        :account/total-value (d 100000)
+                        :account/value (d 0)
+                        :account/allocations {:stocks (d 28)
+                                              :bonds (d 72)}}
+                  :stocks {:id :stocks
+                           :account/parent {:id :ira}
+                           :account/value (d 27800)}
+                  :bonds {:id :bonds
+                          :account/parent {:id :ira}
+                          :account/value (d 52200)}
+                  :treasuries {:id :treasuries
+                               :account/parent {:id :ira}
+                               :account/value (d 20000)}
+                  :other {:id :other
+                          :account/value (d 5000)}}
+        adjustments (accounts/allocate (accounts :ira) accounts)]
+    (is (= [[:bonds (d 72) (d 19800)]
+            [:stocks (d 28) (d 200)]
+            [:treasuries (d 0) (d -20000)]]
+           (->> adjustments
+                (sort-by (comp :id :account))
+                (map (juxt (comp :id :account)
+                           :target-percentage
+                           :adj-value))))
+        "The child without an allocation has a target of zero and is sold")
+    (is (dec/zero? (->> adjustments
+                        (map :adj-value)
+                        (reduce dec/+ (d 0))))
+        "The net change is zero")))
 
 ;; :a is overweight by 200 shares at $10, spanning both of its lots
 (def ^:private gain-accounts

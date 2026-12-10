@@ -357,9 +357,22 @@
                                             inventory-method))
         rec))))
 
+(defn- targets
+  "Returns the target percentage of each child of the given account. A child
+  without an allocation has a target of zero, so that anything it holds is
+  sold, and the adjustments account for the whole value of the account."
+  [{:account/keys [allocations] :as account} accounts-by-id]
+  (merge (->> (vals accounts-by-id)
+              (filter #(id= account (:account/parent %)))
+              (map (fn [{:keys [id]}] [id 0M]))
+              (into {}))
+         allocations))
+
 (defn allocate
   "Returns the adjustments needed to bring the children of the given trading
-  account to its target allocations.
+  account to its target allocations. Accounts are looked up by id in
+  accounts-by-id, and every child of the account found there is included,
+  with a target of zero if it has no allocation.
 
   Options:
     :cash             - the cash to hold back from the allocation
@@ -368,8 +381,8 @@
                         (:est-gain) of each sale
     :inventory-method - :fifo (default) or :lifo, the order in which lots
                         are sold"
-  [{:account/keys [allocations total-value value]}
-   find-account-fn
+  [{:account/keys [total-value value] :as account}
+   accounts-by-id
    & {:keys [cash withdrawal lots inventory-method]}]
   (let [cash-withheld (or cash value)
         withdrawal (or withdrawal (d/d 0))
@@ -379,18 +392,28 @@
                                             lots))
         result (mapv (comp #(->allocation-rec % working-total)
                            (fn [[id target-percentage]]
-                             {:account (find-account-fn id)
+                             {:account (accounts-by-id id)
                               :target-percentage target-percentage}))
-                     allocations)
+                     (targets account accounts-by-id))
         ; the cash neither held back nor withdrawn is invested, so the
         ; adjustments should net to it, and any difference is from rounding
         expected-net (d/- value (d/+ cash-withheld withdrawal))
         rounding-error (d/- (reduce d/+ 0M (map :adj-value result))
-                            expected-net)]
+                            expected-net)
+        ; the largest target absorbs the rounding error, and never a child
+        ; with no target, which may be hidden
+        largest (when (seq result)
+                  (reduce (fn [i j]
+                            (if (d/< (get-in result [i :target-percentage])
+                                     (get-in result [j :target-percentage]))
+                              j
+                              i))
+                          (range (count result))))]
     (mapv (+est-gain lots-by-commodity inventory-method)
-          (if (d/zero? rounding-error)
+          (if (or (nil? largest)
+                  (d/zero? rounding-error))
             result
-            (update-in result [0 :adj-value] d/- rounding-error)))))
+            (update-in result [largest :adj-value] d/- rounding-error)))))
 
 (defn- valuate-simple-accounts
   "Perform valuation of accounts that use the default entity commodity."
