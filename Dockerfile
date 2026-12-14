@@ -19,7 +19,10 @@ COPY . .
 # change doesn't invalidate them and the publish job's layer cache (see
 # .forgejo/workflows/build.yml) can reuse them
 FROM psql AS build
-RUN apt-get install --yes nodejs npm imagemagick && \
+# Update again: the psql layer may come from the cache, and its package
+# lists can be up to a week old
+RUN apt-get update && \
+    apt-get install --yes nodejs npm imagemagick && \
     npm install --global sass@1.83.4
 WORKDIR /usr/src/clj-money
 
