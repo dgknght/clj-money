@@ -15,31 +15,31 @@
   :managed-dependencies [[clj-time "0.15.2"]
                          [ring/ring-core "1.15.6"]
                          [commons-io "2.22.0"]
-                         [joda-time "2.15.1"]
+                         [joda-time "2.15.2"]
                          ; The pins below are transitive dependencies held at
                          ; versions with known vulnerabilities by their parents
                          ; (see issue #269)
-                         [com.fasterxml.jackson.core/jackson-core "2.23.0"]
-                         [com.fasterxml.jackson.core/jackson-databind "2.23.0"]
+                         [com.fasterxml.jackson.core/jackson-core "2.23.1"]
+                         [com.fasterxml.jackson.core/jackson-databind "2.23.1"]
                          [com.fasterxml.jackson.core/jackson-annotations "2.23"]
-                         [com.fasterxml.jackson.dataformat/jackson-dataformat-cbor "2.23.0"]
-                         [com.fasterxml.jackson.dataformat/jackson-dataformat-smile "2.23.0"]
-                         [com.fasterxml.jackson.datatype/jackson-datatype-jsr310 "2.23.0"]
+                         [com.fasterxml.jackson.dataformat/jackson-dataformat-cbor "2.23.1"]
+                         [com.fasterxml.jackson.dataformat/jackson-dataformat-smile "2.23.1"]
+                         [com.fasterxml.jackson.datatype/jackson-datatype-jsr310 "2.23.1"]
                          ; netty comes from the Datomic peer's Artemis client
-                         [io.netty/netty-buffer "4.2.21.Final"]
-                         [io.netty/netty-codec "4.2.21.Final"]
-                         [io.netty/netty-codec-http "4.2.21.Final"]
-                         [io.netty/netty-codec-socks "4.2.21.Final"]
-                         [io.netty/netty-common "4.2.21.Final"]
-                         [io.netty/netty-handler "4.2.21.Final"]
-                         [io.netty/netty-handler-proxy "4.2.21.Final"]
-                         [io.netty/netty-resolver "4.2.21.Final"]
-                         [io.netty/netty-transport "4.2.21.Final"]
-                         [io.netty/netty-transport-classes-epoll "4.2.21.Final"]
-                         [io.netty/netty-transport-classes-kqueue "4.2.21.Final"]
-                         [io.netty/netty-transport-native-epoll "4.2.21.Final" :classifier "linux-x86_64"]
-                         [io.netty/netty-transport-native-kqueue "4.2.21.Final" :classifier "osx-x86_64"]
-                         [io.netty/netty-transport-native-unix-common "4.2.21.Final"]
+                         [io.netty/netty-buffer "4.2.22.Final"]
+                         [io.netty/netty-codec "4.2.22.Final"]
+                         [io.netty/netty-codec-http "4.2.22.Final"]
+                         [io.netty/netty-codec-socks "4.2.22.Final"]
+                         [io.netty/netty-common "4.2.22.Final"]
+                         [io.netty/netty-handler "4.2.22.Final"]
+                         [io.netty/netty-handler-proxy "4.2.22.Final"]
+                         [io.netty/netty-resolver "4.2.22.Final"]
+                         [io.netty/netty-transport "4.2.22.Final"]
+                         [io.netty/netty-transport-classes-epoll "4.2.22.Final"]
+                         [io.netty/netty-transport-classes-kqueue "4.2.22.Final"]
+                         [io.netty/netty-transport-native-epoll "4.2.22.Final" :classifier "linux-x86_64"]
+                         [io.netty/netty-transport-native-kqueue "4.2.22.Final" :classifier "osx-x86_64"]
+                         [io.netty/netty-transport-native-unix-common "4.2.22.Final"]
                          [io.airlift/aircompressor "2.0.3"] ; via carmine's nippy
                          [org.jsoup/jsoup "1.24.1"]]        ; via hickory
   :dependencies [[org.clojure/clojure "1.12.8" :exclusions [org.clojure/tools.reader]]
@@ -69,7 +69,7 @@
                  [clojure.java-time "1.4.3"]
                  [org.apache.pdfbox/pdfbox "3.0.8" :exclusions [commons-io
                                                             commons-logging]]
-                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.4" :exclusions [org.apache.pdfbox/pdfbox
+                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.6" :exclusions [org.apache.pdfbox/pdfbox
                                                                        commons-logging]]
                  [org.apache.commons/commons-fileupload2-javax "2.0.0-M5" :exclusions [commons-io]]
                  [ring "1.15.6" :exclusions [commons-codec
@@ -194,9 +194,9 @@
                    com.fasterxml.jackson.core/jackson-core
                    lein-doo]]
                  [lambdaisland/uri "1.19.155"]
-                 [com.taoensso/carmine "3.8.0" :exclusions [org.clojure/tools.reader commons-codec]]
+                 [com.taoensso/carmine "3.8.1" :exclusions [org.clojure/tools.reader commons-codec]]
                  [stowaway "0.2.18" :exclusions [com.github.seancorfield/honeysql org.clojure/spec.alpha org.clojure/clojure potemkin org.clojure/core.specs.alpha org.clojure/tools.logging org.clojure/clojurescript]]
-                 [io.opentelemetry/opentelemetry-api "1.68.0"]
+                 [io.opentelemetry/opentelemetry-api "1.69.0"]
                  [org.clojure/data.csv "1.1.1"]
                  [org.clj-commons/hickory "0.7.8"]
                  [org.jsoup/jsoup] ; version managed above
@@ -282,8 +282,8 @@
              :test {:dependencies [[peridot "0.5.4"]
                                    ; an in-memory OpenTelemetry SDK, so that tests can
                                    ; assert on the spans and metrics that are produced
-                                   [io.opentelemetry/opentelemetry-sdk "1.68.0"]
-                                   [io.opentelemetry/opentelemetry-sdk-testing "1.68.0"]]
+                                   [io.opentelemetry/opentelemetry-sdk "1.69.0"]
+                                   [io.opentelemetry/opentelemetry-sdk-testing "1.69.0"]]
                     :resource-paths ^:replace ["env/test" "resources" "target"]
                     ; Reports progress to bin/parallel-test (a no-op unless
                     ; -Dtest.progress is set)
