@@ -150,7 +150,7 @@
     [:tr
      [:td.text-center
       (when reconciled?
-        [:span {:title "This item has been reconciled and cannot be changed."}
+        [:span {:title "This item has been reconciled, so its amount can't be changed. It can move only within the reconciled account and its children."}
          (icon :lock-fill :size :small)])]
      [:td [forms/typeahead-input
            item
@@ -162,8 +162,7 @@
             :find-fn (fn [{:keys [id]} callback]
                        (callback (@accounts-by-id id)))
             :html {:id (str "account-id-" index)
-                   :on-key-up #(item-navigate % item-count)
-                   :disabled reconciled?}}]]
+                   :on-key-up #(item-navigate % item-count)}}]]
      [:td [forms/text-input
            item
            [:transaction-item/memo]

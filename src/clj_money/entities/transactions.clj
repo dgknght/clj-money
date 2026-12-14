@@ -66,24 +66,26 @@
       unbox
       (select-keys [:id
                     :transaction-item/quantity
-                    :transaction-item/action
-                    :transaction-item/account])
-      (update :transaction-item/account :id)))
+                    :transaction-item/action])))
 
 (declare reconciled-items-for-trx)
 
-(defn- no-reconciled-quantities-changed*
+(defn- items-after
+  "Returns the submitted items of an existing transaction, indexed by id, or
+  nil if the transaction is new or its items weren't submitted."
   [{:transaction/keys [items] :as trx}]
-  (if (:id trx)
-    (if (nil? items)
-      true
-      (let [after (->> items
-                       (map (juxt (comp :id unbox) qty-comparable))
-                       (into {}))]
-        (->> (reconciled-items-for-trx trx)
-             (map qty-comparable)
-             (remove #(= % (after (:id %))))
-             empty?)))
+  (when (and (:id trx) items)
+    (->> items
+         (map unbox)
+         (index-by :id))))
+
+(defn- no-reconciled-quantities-changed*
+  [trx]
+  (if-let [after (items-after trx)]
+    (->> (reconciled-items-for-trx trx)
+         (map qty-comparable)
+         (remove #(= % (qty-comparable (after (:id %)))))
+         empty?)
     true))
 
 (def ^:private no-reconciled-quantities-changed?
@@ -93,6 +95,45 @@
 (v/reg-spec no-reconciled-quantities-changed? {:message "A reconciled quantity cannot be updated"
                                                :path [:transaction/items]})
 
+(defn- reconciled-account-family
+  "Returns the ids of the reconciled account and all of its descendants"
+  [{:reconciliation/keys [account]}]
+  (->> (entities/select (util/->entity-ref account)
+                        :entity-type :account
+                        :include-children? true)
+       (map :id)
+       set))
+
+(defn- stays-in-reconciled-account?
+  "True if the item's account after the update is the account that was
+  reconciled or one of its descendants. A reconciliation's account only has
+  items from its children when it was reconciled with \"include children\",
+  so an item can move from a child to a sibling or to its parent only in that
+  case. The include-children option isn't saved with the reconciliation, so
+  an item in the reconciled account itself can always move down to one of its
+  children."
+  [after]
+  (fn [{:keys [id] :transaction-item/keys [account reconciliation]}]
+    (let [new-account (some-> (after id) :transaction-item/account :id)]
+      (or (nil? new-account)
+          (id= account new-account)
+          (contains? (reconciled-account-family reconciliation)
+                     new-account)))))
+
+(defn- reconciled-items-stay-in-reconciled-account*
+  [trx]
+  (if-let [after (items-after trx)]
+    (every? (stays-in-reconciled-account? after)
+            (reconciled-items-for-trx trx))
+    true))
+
+(def ^:private reconciled-items-stay-in-reconciled-account?
+  (comp reconciled-items-stay-in-reconciled-account*
+        unbox))
+
+(v/reg-spec reconciled-items-stay-in-reconciled-account?
+            {:message "A reconciled item can only move within the reconciled account and its children"
+             :path [:transaction/items]})
 
 (v/reg-msg trxs/sum-of-credits-equals-sum-of-debits? "Sum of debits must equal the sum of credits")
 
@@ -114,6 +155,7 @@
                                                             :transaction/lot-items]))
                                      trxs/sum-of-credits-equals-sum-of-debits?
                                      no-reconciled-quantities-changed?
+                                     reconciled-items-stay-in-reconciled-account?
                                      new-transaction-has-items?
                                      no-items-use-parent-only-account?
                                      review-status-matches-source?))
@@ -751,11 +793,12 @@
                              {:id [:in (->> items
                                             (map (comp :id :transaction-item/reconciliation))
                                             distinct)]
-                              :reconciliation/status :completed})
-                           (map :id)
-                           set)]
-        (filter (comp completed :id :transaction-item/reconciliation)
-                items)))))
+                              :reconciliation/status :completed}
+                             :omit-items? true)
+                           (index-by :id))]
+        (keep #(when-let [recon (completed (-> % :transaction-item/reconciliation :id))]
+                 (assoc % :transaction-item/reconciliation recon))
+              items)))))
 
 (defmethod entities/before-delete :transaction
   [trx]

@@ -20,7 +20,8 @@
                                             find-entity
                                             find-account
                                             find-accounts
-                                            find-transaction]]
+                                            find-transaction
+                                            find-reconciliation]]
             [clj-money.test-helpers :refer [dbtest
                                               put-and-propagate
                                               delete-and-propagate
@@ -1460,6 +1461,106 @@
     (let [rent (find-account "Rent")]
       (-> (find-transaction [(t/local-date 2017 1 1) "Paycheck"])
           (assoc-in [:transaction/items 0 :transaction-item/account] rent)
+          (assert-invalid
+            {:transaction/items ["A reconciled item can only move within the reconciled account and its children"]})))))
+
+(def ^:private family-reconciliation-context
+  (conj base-context
+        #:account{:name "Savings"
+                  :type :asset
+                  :entity "Personal"}
+        #:account{:name "Car"
+                  :type :asset
+                  :parent "Savings"
+                  :entity "Personal"}
+        #:account{:name "Reserve"
+                  :type :asset
+                  :parent "Savings"
+                  :entity "Personal"}
+        #:transaction{:transaction-date (t/local-date 2017 1 1)
+                      :entity "Personal"
+                      :description "Interest"
+                      :debit-account "Savings"
+                      :credit-account "Salary"
+                      :quantity 10M}
+        #:transaction{:transaction-date (t/local-date 2017 1 2)
+                      :entity "Personal"
+                      :description "Car fund"
+                      :debit-account "Car"
+                      :credit-account "Salary"
+                      :quantity 200M}
+        #:reconciliation{:account "Savings"
+                         :include-children? true
+                         :end-of-period (t/local-date 2017 1 31)
+                         :balance 210M
+                         :status :completed
+                         :items [[(t/local-date 2017 1 1) 10M]
+                                 [(t/local-date 2017 1 2) 200M "Car"]]}))
+
+(defn- move-item
+  [trx from to]
+  (update-in trx
+             [:transaction/items]
+             (partial mapv #(if (util/id= from (:transaction-item/account %))
+                              (assoc % :transaction-item/account to)
+                              %))))
+
+(defn- assert-moved
+  [[date description] from to]
+  (let [trx (find-transaction [date description])
+        [from to] (find-accounts from to)
+        recon (find-reconciliation ["Savings" (t/local-date 2017 1 31)])]
+    (entities/put (move-item trx from to))
+    (is (seq-of-maps-like?
+          [{:transaction-item/account (util/->entity-ref to)
+            :transaction-item/reconciliation (util/->entity-ref recon)}]
+          (filter #(util/id= to (:transaction-item/account %))
+                  (:transaction/items (entities/find trx))))
+        "The item is moved to the new account and stays reconciled")))
+
+(dbtest a-reconciled-item-can-move-from-the-reconciled-account-to-a-child
+  (with-context family-reconciliation-context
+    (assert-moved [(t/local-date 2017 1 1) "Interest"] "Savings" "Reserve")))
+
+(dbtest a-reconciled-item-can-move-from-a-child-to-a-sibling
+  (with-context family-reconciliation-context
+    (assert-moved [(t/local-date 2017 1 2) "Car fund"] "Car" "Reserve")))
+
+(dbtest a-reconciled-item-can-move-from-a-child-to-the-reconciled-parent
+  (with-context family-reconciliation-context
+    (assert-moved [(t/local-date 2017 1 2) "Car fund"] "Car" "Savings")))
+
+(dbtest a-reconciled-item-cannot-move-outside-the-reconciled-account
+  (with-context family-reconciliation-context
+    (let [[car checking] (find-accounts "Car" "Checking")]
+      (-> (find-transaction [(t/local-date 2017 1 2) "Car fund"])
+          (move-item car checking)
+          (assert-invalid
+            {:transaction/items ["A reconciled item can only move within the reconciled account and its children"]})))))
+
+(def ^:private child-reconciliation-context
+  (conj (pop family-reconciliation-context)
+        #:reconciliation{:account "Car"
+                         :end-of-period (t/local-date 2017 1 31)
+                         :balance 200M
+                         :status :completed
+                         :items [[(t/local-date 2017 1 2) 200M]]}))
+
+(dbtest an-item-reconciled-in-a-child-cannot-move-to-its-parent
+  (with-context child-reconciliation-context
+    (let [[car savings] (find-accounts "Car" "Savings")]
+      (-> (find-transaction [(t/local-date 2017 1 2) "Car fund"])
+          (move-item car savings)
+          (assert-invalid
+            {:transaction/items ["A reconciled item can only move within the reconciled account and its children"]})))))
+
+(dbtest a-reconciled-item-cannot-change-quantity-when-moving-to-a-child
+  (with-context family-reconciliation-context
+    (let [[savings reserve] (find-accounts "Savings" "Reserve")]
+      (-> (find-transaction [(t/local-date 2017 1 1) "Interest"])
+          (move-item savings reserve)
+          (update-in [:transaction/items]
+                     (partial mapv #(assoc % :transaction-item/quantity 11M)))
           (assert-invalid
             {:transaction/items ["A reconciled quantity cannot be updated"]})))))
 

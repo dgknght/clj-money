@@ -687,7 +687,10 @@ an unfinished (`:new`) reconciliation of the account (issue #182).
   transactions; saving one from the transaction form accepts it too
 - Only items in a **completed** reconciliation are locked
   (`entities.transactions/reconciled-items-for-trx`): their quantities and
-  actions can't change and their transaction can't be deleted
+  actions can't change, they can move only to the reconciled account or one
+  of its descendants (`include-children?` isn't saved, so the
+  reconciliation's account stands in for it), and their transaction can't be
+  deleted
   (`IllegalStateException`, returned as a 400 by `DELETE
   /api/transactions/:id`). Items in a reconciliation in progress can be
   edited or deleted. The register loads the account's open reconciliation
