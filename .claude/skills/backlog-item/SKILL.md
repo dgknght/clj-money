@@ -34,7 +34,11 @@ Steps:
 2. Label it: `fj issue edit "dgknght/clj-money#<ISSUE>" labels -H git.dgknght.com -a status/backlog`.
    (`fj issue edit` has no `--repo` flag — unlike `create`/`search`/`status`,
    the repo is passed as part of the issue reference itself.)
-   If one of the existing type labels (`defect`, `feature`, `housekeeping`,
-   `refactor`, `budget`, `investment`, `experimental`) obviously applies,
-   add it too (`-a <label>`, repeatable).
+   Also add exactly one `type/*` label, named for the Conventional Commits
+   type the work will be committed as: `type/feat`, `type/fix`,
+   `type/docs`, `type/refactor`, `type/perf`, `type/test`, `type/build`,
+   `type/ci` or `type/chore`. The `type/` scope is exclusive, so a second
+   one replaces the first. If one of this repo's own labels (`budget`,
+   `investment`, `experimental`, `security`) obviously applies, add it too
+   (`-a <label>`, repeatable).
 3. Report the created issue's URL back to the user.

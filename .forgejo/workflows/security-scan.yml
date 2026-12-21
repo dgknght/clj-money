@@ -120,7 +120,7 @@ jobs:
             echo "Commented on issue #$existing"
           else
             labels=$(curl -sf "${auth[@]}" "$API/labels?limit=50")
-            label_ids=$(echo "$labels" | jq -c '[.[] | select(.name == "defect" or .name == "security" or .name == "status/backlog") | .id]')
+            label_ids=$(echo "$labels" | jq -c '[.[] | select(.name == "type/fix" or .name == "security" or .name == "status/backlog") | .id]')
             jq -n --arg title "$title" --arg body "$report" --argjson labels "$label_ids" \
                 '{title: $title, body: $body, labels: $labels}' \
               | curl -sf -X POST "${auth[@]}" -d @- "$API/issues" > /dev/null

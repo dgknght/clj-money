@@ -9,7 +9,7 @@ jobs:
   open-issue:
     runs-on: ubuntu-latest
     steps:
-      - name: Open a housekeeping issue for the quarterly security audit
+      - name: Open a chore issue for the quarterly security audit
         env:
           FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API: ${{ forgejo.server_url }}/api/v1/repos/${{ forgejo.repository }}
@@ -20,7 +20,7 @@ jobs:
           auth=(-H "Authorization: token $FORGEJO_TOKEN" -H "Content-Type: application/json")
 
           labels=$(curl -sf "${auth[@]}" "$API/labels?limit=50")
-          label_ids=$(echo "$labels" | jq -c '[.[] | select(.name=="housekeeping" or .name=="security") | .id]')
+          label_ids=$(echo "$labels" | jq -c '[.[] | select(.name=="type/chore" or .name=="security") | .id]')
 
           quarter="Q$(( ($(date +'%-m') - 1) / 3 + 1 )) $(date +'%Y')"
           title="Security audit — $quarter"
@@ -31,4 +31,4 @@ jobs:
 
           curl -sf -X POST "${auth[@]}" -d "$payload" "$API/issues" > /dev/null
 
-          echo "Opened housekeeping issue: $title"
+          echo "Opened chore issue: $title"
