@@ -53,7 +53,7 @@
                                                 commons-io]]
                  [cheshire "6.2.1" :exclusions [org.clojure/tools.reader]]
                  [com.github.kyleburton/clj-xpath "1.4.13" :exclusions [org.clojure/tools.reader]]
-                 [ch.qos.logback/logback-classic "1.6.8" :exclusions [org.clojure/tools.reader]]
+                 [ch.qos.logback/logback-classic "1.6.10" :exclusions [org.clojure/tools.reader]]
                  [org.clojure/java.jdbc "0.7.12" :exclusions [org.clojure/tools.reader]]
                  [com.github.seancorfield/next.jdbc "1.4.72"]
                  [com.zaxxer/HikariCP "7.1.0" :exclusions [org.slf4j/slf4j-api]]
@@ -69,7 +69,7 @@
                  [clojure.java-time "1.4.3"]
                  [org.apache.pdfbox/pdfbox "3.0.8" :exclusions [commons-io
                                                             commons-logging]]
-                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.6" :exclusions [org.apache.pdfbox/pdfbox
+                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.9" :exclusions [org.apache.pdfbox/pdfbox
                                                                        commons-logging]]
                  [org.apache.commons/commons-fileupload2-javax "2.0.0-M5" :exclusions [commons-io]]
                  [ring "1.15.6" :exclusions [commons-codec
@@ -95,7 +95,7 @@
                  [hiccup "2.0.0" :exclusions [org.clojure/tools.reader]]
                  [cljs-http "0.1.49" :exclusions [org.clojure/tools.reader
                                                   org.clojure/tools.namespace]]
-                 [selmer "1.13.5" :exclusions [com.google.javascript/closure-compiler
+                 [selmer "1.13.6" :exclusions [com.google.javascript/closure-compiler
                                                org.clojure/tools.reader]]
                  [reagent "2.0.1" :exclusions [com.google.code.findbugs/jsr305
                                                org.clojure/tools.reader]]
@@ -151,7 +151,7 @@
                                                            com.fasterxml.jackson.core/jackson-core]]
                  [org.mindrot/jbcrypt "0.4"]
                  [co.deps/ring-etag-middleware "0.2.1"]
-                 [ring-oauth2 "0.3.0" :exclusions [commons-codec]]
+                 [ring-oauth2 "0.3.1" :exclusions [commons-codec]]
                  [camel-snake-kebab "0.4.3"]
                  [com.github.dgknght/app-lib
                   "0.4.1"
@@ -196,14 +196,14 @@
                  [lambdaisland/uri "1.19.155"]
                  [com.taoensso/carmine "3.8.1" :exclusions [org.clojure/tools.reader commons-codec]]
                  [stowaway "0.2.18" :exclusions [com.github.seancorfield/honeysql org.clojure/spec.alpha org.clojure/clojure potemkin org.clojure/core.specs.alpha org.clojure/tools.logging org.clojure/clojurescript]]
-                 [io.opentelemetry/opentelemetry-api "1.69.0"]
+                 [io.opentelemetry/opentelemetry-api "1.69.1"]
                  [org.clojure/data.csv "1.1.1"]
                  [org.clj-commons/hickory "0.7.8"]
                  [org.jsoup/jsoup] ; version managed above
                  [org.eclipse.angus/angus-mail "2.0.5"]
                  [com.cognitect.aws/api "0.8.847"]
-                 [com.cognitect.aws/endpoints "871.2.59.14"]
-                 [com.cognitect.aws/s3 "871.2.59.14"]
+                 [com.cognitect.aws/endpoints "871.2.61.1"]
+                 [com.cognitect.aws/s3 "871.2.61.1"]
                  [integrant "1.0.1"]]
   :repl-options {:init-ns clj-money.repl
                  :welcome (println "Welcome to better money management!")}
@@ -282,8 +282,8 @@
              :test {:dependencies [[peridot "0.5.4"]
                                    ; an in-memory OpenTelemetry SDK, so that tests can
                                    ; assert on the spans and metrics that are produced
-                                   [io.opentelemetry/opentelemetry-sdk "1.69.0"]
-                                   [io.opentelemetry/opentelemetry-sdk-testing "1.69.0"]]
+                                   [io.opentelemetry/opentelemetry-sdk "1.69.1"]
+                                   [io.opentelemetry/opentelemetry-sdk-testing "1.69.1"]]
                     :resource-paths ^:replace ["env/test" "resources" "target"]
                     ; Reports progress to bin/parallel-test (a no-op unless
                     ; -Dtest.progress is set)
@@ -304,7 +304,7 @@
                                     com.google.guava/guava
                                     commons-codec
                                     org.slf4j/slf4j-api]]
-                                  [com.bhauman/rebel-readline-cljs "0.1.11"]
+                                  [com.bhauman/rebel-readline-cljs "0.1.12"]
                                   [integrant/repl "0.5.1"]
                                   [ring/ring-mock "0.6.2" :exclusions [com.fasterxml.jackson.dataformat/jackson-dataformat-smile
                                                                        com.fasterxml.jackson.dataformat/jackson-dataformat-cbor
