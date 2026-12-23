@@ -39,6 +39,13 @@ When a feature or a bug fix requires a changes to one of these libraries,
 create an issue in their forgejo repository rather than making the change
 directly.
 
+## Forgejo issues
+
+- The `from:*` labels (`from:ice-box`, `from:backlog`, `from:in-progress`,
+  `from:pending-delivery`) came from the Trello import and are retired. Leave
+  them on the issues that already have them, but don't apply them to new
+  issues.
+
 ## Guidelines
 
 - After making changes:
