@@ -676,11 +676,12 @@
   frequencies)
 
 (defn dominant-ns
-  "Given a map, return the most common namespace of the keys"
+  "Given a map, return the most common namespace of the keys. Keys that
+  aren't keywords, like the account IDs in :account/allocations, are ignored."
   [m & {:keys [as]}]
   (let [ns (->> (keys m)
-                (map namespace)
-                (filter identity)
+                (filter keyword?)
+                (keep namespace)
                 frequencies
                 (sort-by second >)
                 raise-on-tie

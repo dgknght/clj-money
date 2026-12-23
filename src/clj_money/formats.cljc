@@ -8,13 +8,21 @@
 (def ^:private strip-ns
   (comp keyword name))
 
+; Not every map is keyed by keywords: :account/allocations, for example, is
+; keyed by account ID. Leave other keys as they are; the JSON encoder writes
+; them as strings.
+(defn- ->json-key
+  [k]
+  (if (keyword? k)
+    (->camelCase (strip-ns k))
+    k))
+
 (defn- edn-map->json
   [{:as m :keys [id]}]
   (let [type (util/dominant-ns m)]
     (cond-> (-> m
                 (dissoc :id)
-                (update-keys (comp ->camelCase
-                                   strip-ns)))
+                (update-keys ->json-key))
       type (assoc :_type type)
       id (assoc :id id))))
 
@@ -32,6 +40,20 @@
     (fn [k]
       (keyword n-str (name k)))))
 
+; JSON keys are always strings, so an integer key written by edn->json, such
+; as an account ID in :account/allocations, comes back as a keyword like :101
+(defn- integer-key?
+  [k]
+  (and (keyword? k)
+       (nil? (namespace k))
+       (re-matches #"\d+" (name k))))
+
+(defn- restore-integer-keys
+  [m]
+  (update-keys m #(if (integer-key? %)
+                    (parse-long (name %))
+                    %)))
+
 (defn- json-map->edn
   [{:as m :keys [id]}]
   (if-let [type (:_type m)]
@@ -40,7 +62,7 @@
                 (update-keys (comp (+ns type)
                                    ->kebab-case)))
       id (assoc :id id))
-    m))
+    (restore-integer-keys m)))
 
 (defn json->edn
   [input]

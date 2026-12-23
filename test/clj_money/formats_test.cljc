@@ -20,7 +20,16 @@
          (fmts/edn->json
            {:entity/name "Personal"
             :entity/settings {:settings/inventory-method :fifo}}))
-      "A nested map also gets updated keys"))
+      "A nested map also gets updated keys")
+  (is (= {:name "IRA"
+          :allocations {101 50M
+                        102 50M}
+          :_type :account}
+         (fmts/edn->json
+           #:account{:name "IRA"
+                     :allocations {101 50M
+                                   102 50M}}))
+      "Non-keyword keys are left as they are"))
 
 (deftest convert-json-to-edn
   (is (= {:id 101
@@ -42,4 +51,13 @@
       "A nest map also gets updated keys")
   (is (= {:id 1}
          (fmts/json->edn {:id 1}))
-      "A map with just an ID is returned as-is"))
+      "A map with just an ID is returned as-is")
+  (is (= #:account{:name "IRA"
+                   :allocations {101 50
+                                 102 50}}
+         (fmts/json->edn
+           {:name "IRA"
+            :allocations {:101 50
+                          :102 50}
+            :_type :account}))
+      "Numeric keys are restored as integers"))

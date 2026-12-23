@@ -86,6 +86,7 @@
   (-> params
       (select-keys attribute-keys)
       (update-in-if [:account/type] util/ensure-keyword)
+      (update-in-if [:account/allocations] #(update-vals % bigdec))
       (update-in-if [:account/minimum-balance] bigdec)
       (update-in-if [:account/maximum-balance] bigdec)))
 

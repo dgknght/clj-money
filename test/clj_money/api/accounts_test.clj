@@ -137,6 +137,42 @@
                                (:parsed-body res))
             "The accounts are returned in the response")))))
 
+(def ^:private allocations-context
+  (conj basic-context
+        #:account{:name "IRA"
+                  :entity "Personal"
+                  :type :asset}
+        #:account{:name "Stocks"
+                  :entity "Personal"
+                  :type :asset
+                  :parent "IRA"}
+        #:account{:name "Bonds"
+                  :entity "Personal"
+                  :type :asset
+                  :parent "IRA"}))
+
+(defn- allocate
+  []
+  (let [stocks (find-account "Stocks")
+        bonds (find-account "Bonds")]
+    (entities/put (assoc (find-account "IRA")
+                         :account/allocations {(:id stocks) 60M
+                                               (:id bonds) 40M}))
+    [stocks bonds]))
+
+(deftest a-user-can-get-a-list-of-accounts-with-allocations-as-json
+  (with-context allocations-context
+    (let [[stocks bonds] (allocate)
+          res (get-a-list "john@doe.com" :content-type "application/json")
+          ira (->> (:parsed-body res)
+                   (filter #(= "IRA" (:name %)))
+                   first)]
+      (is (http-success? res))
+      (is (= {(keyword (str (:id stocks))) 60
+              (keyword (str (:id bonds))) 40}
+             (:allocations ira))
+          "The allocations are returned keyed by account ID"))))
+
 (deftest a-user-cannot-get-a-list-of-accounts-in-anothers-entity
   (with-context list-context
     (assert-blocked-list (get-a-list "jane@doe.com"))))
@@ -324,6 +360,27 @@
         :expected-response {:name "JSON Name"
                             :type "asset"
                             :_type "account"}))))
+
+(deftest a-user-can-update-account-allocations-as-json
+  (with-context allocations-context
+    (let [stocks (find-account "Stocks")
+          bonds (find-account "Bonds")
+          ira (find-account "IRA")
+          res (-> (request :patch (path :api :accounts (:id ira))
+                           :user (find-user "john@doe.com")
+                           :content-type "application/json"
+                           :body {:name "IRA"
+                                  :type "asset"
+                                  :allocations {(:id stocks) 70
+                                                (:id bonds) 30.5}
+                                  :_type "account"})
+                  app
+                  parse-body)]
+      (is (http-success? res))
+      (is (= {(:id stocks) 70M
+              (:id bonds) 30.5M}
+             (:account/allocations (entities/find ira)))
+          "The allocations are saved keyed by account ID"))))
 
 (deftest a-user-cannot-update-an-account-in-anothers-entity
   (with-context
