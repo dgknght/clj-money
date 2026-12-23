@@ -54,11 +54,15 @@ RUN mkdir -p resources/public/css && \
 FROM docker.io/eclipse-temurin:25-jre AS web
 # Upgrade first so the image picks up security fixes (e.g. apt itself) the
 # upstream base image hasn't been rebuilt with yet. tesseract-ocr is for the
-# :clj-money.ingestion.ocr/ocr receipt reader
+# :clj-money.ingestion.ocr/ocr receipt reader.
+# The Ubuntu base image ships Canonical's pebble service manager outside of
+# dpkg, so apt can't update it and its Go runtime falls behind on security
+# fixes. Nothing here uses it (the container runs java directly), so drop it
 RUN apt-get update && \
     apt-get upgrade --yes && \
     apt-get install --yes --no-install-recommends tesseract-ocr && \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/* && \
+    rm -f /usr/bin/pebble
 WORKDIR /opt/clj-money
 COPY --from=build /usr/src/clj-money/target/clj-money.jar .
 # See the :jvm-opts comment in project.clj
