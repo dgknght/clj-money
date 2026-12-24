@@ -2,8 +2,13 @@
   "Shows the transactions in a calendar, a month or a week at a time, with
   the amount spent each day, to help the user understand their spending
   habits (issue #37). The view and date are kept in the URL, so they're
-  restored when the user comes back from a transaction."
-  (:require [secretary.core :as secretary :include-macros true]
+  restored when the user comes back from a transaction.
+
+  The transactions can be narrowed to those with an item in an account
+  having any of a set of user tags (issue #477), which are kept in the URL
+  too."
+  (:require [clojure.string :as string]
+            [secretary.core :as secretary :include-macros true]
             [reagent.core :as r]
             [accountant.core :as accountant]
             [reagent.format :refer [currency-format]]
@@ -11,6 +16,7 @@
             [dgknght.app-lib.web :refer [format-date]]
             [dgknght.app-lib.bootstrap-5 :as bs]
             [clj-money.state :refer [app-state
+                                     accounts
                                      accounts-by-id
                                      +busy
                                      -busy]]
@@ -30,13 +36,20 @@
   ["Mon" "Tue" "Wed" "Thu" "Fri" "Sat" "Sun"])
 
 (defn- calendar-path
-  [view date]
-  (str "/calendar?view=" (name view)
-       "&date=" (dates/serialize-local-date date)))
+  ([view date] (calendar-path view date #{}))
+  ([view date tags]
+   (str "/calendar?view=" (name view)
+        "&date=" (dates/serialize-local-date date)
+        (when (seq tags)
+          (str "&tags="
+               (->> tags
+                    (map (comp js/encodeURIComponent name))
+                    sort
+                    (string/join ",")))))))
 
 (defn- go-to
-  [view date]
-  (accountant/navigate! (calendar-path view date)))
+  [view date tags]
+  (accountant/navigate! (calendar-path view date tags)))
 
 (defn- parse-view
   [s]
@@ -48,6 +61,15 @@
   (or (when (and s (re-matches #"\d{4}-\d{2}-\d{2}" s))
         (dates/unserialize-local-date s))
       (dates/today)))
+
+(defn- parse-tags
+  [s]
+  (if (seq s)
+    (->> (string/split s #",")
+         (remove string/blank?)
+         (map keyword)
+         set)
+    #{}))
 
 (defn- load-transactions
   [page-state]
@@ -91,28 +113,86 @@
           d/zero
           (period-amounts view date daily-spending)))
 
+(defn- toggle-tag
+  "Adds the tag to the filter, or takes it away, and records the filter in
+  the URL without reloading the transactions"
+  [page-state tag]
+  (let [{:keys [view date tags]} (swap! page-state
+                                        update
+                                        :tags
+                                        #((if (% tag) disj conj) % tag))]
+    (.replaceState js/history nil "" (calendar-path view date tags))))
+
+(defn- tag-filter
+  "A dropdown for choosing the account tags whose transactions are shown.
+  It's left out when no account has a tag."
+  [page-state]
+  (let [all-tags (->> @accounts
+                      (mapcat :account/user-tags)
+                      set
+                      (sort-by name))
+        selected (:tags @page-state)]
+    (when (seq all-tags)
+      [:div.dropdown
+       [:button.btn.dropdown-toggle
+        {:type :button
+         :class (if (seq selected) "btn-secondary" "btn-outline-secondary")
+         :title "Click here to show only the transactions for accounts with certain tags."
+         :data-bs-toggle :dropdown
+         :data-bs-auto-close :outside
+         :aria-expanded false}
+        (icon :funnel :size :small)
+        [:span.ms-1 (if (seq selected)
+                      (string/join ", " (map name (sort-by name selected)))
+                      "All accounts")]]
+       [:ul.dropdown-menu.dropdown-menu-end
+        (->> all-tags
+             (map (fn [tag]
+                    (let [id (str "calendar-tag-" (name tag))]
+                      ^{:key id}
+                      [:li
+                       [:div.dropdown-item.form-check.mb-0
+                        [:input.form-check-input.ms-0.me-2
+                         {:type :checkbox
+                          :id id
+                          :checked (contains? selected tag)
+                          :on-change #(toggle-tag page-state tag)}]
+                        [:label.form-check-label {:for id} (name tag)]]])))
+             doall)
+        (when (seq selected)
+          [:<>
+           [:li [:hr.dropdown-divider]]
+           [:li [:button.dropdown-item
+                 {:type :button
+                  :on-click (fn []
+                              (doseq [tag selected]
+                                (toggle-tag page-state tag)))}
+                 "Show all accounts"]]])]])))
+
 (defn- toolbar
-  [view date]
+  [page-state]
+  (let [{:keys [view date tags]} @page-state]
   [:div.d-flex.flex-wrap.align-items-center.gap-2.mb-3
    [:div.btn-group {:role :group}
     [:button.btn.btn-outline-secondary
      {:type :button
       :title (str "Click here to see the previous " (name view) ".")
       :aria-label "Previous"
-      :on-click #(go-to view (cal/shift view date -1))}
+      :on-click #(go-to view (cal/shift view date -1) tags)}
      (icon :chevron-left :size :small)]
     [:button.btn.btn-outline-secondary
      {:type :button
       :title (str "Click here to see this " (name view) ".")
-      :on-click #(go-to view (dates/today))}
+      :on-click #(go-to view (dates/today) tags)}
      "Today"]
     [:button.btn.btn-outline-secondary
      {:type :button
       :title (str "Click here to see the next " (name view) ".")
       :aria-label "Next"
-      :on-click #(go-to view (cal/shift view date 1))}
+      :on-click #(go-to view (cal/shift view date 1) tags)}
      (icon :chevron-right :size :small)]]
    [:h2.h4.mb-0.me-auto (title view date)]
+   [tag-filter page-state]
    [:div.btn-group {:role :group}
     (->> cal/views
          (map (fn [[id {:keys [label]}]]
@@ -124,9 +204,9 @@
                   :title (str "Click here to see the calendar a "
                               (name id)
                               " at a time.")
-                  :on-click #(go-to id date)}
+                  :on-click #(go-to id date tags)}
                  label]))
-         doall)]])
+         doall)]]))
 
 (defn- spending-label
   [amount]
@@ -161,7 +241,7 @@
   spent in short form, and tapping it lists its transactions below the
   grid. A larger screen shows the amount in full and the first few
   transactions."
-  [date {:keys [anchor transactions daily-spending max-spending selected]}]
+  [date {:keys [anchor transactions daily-spending max-spending selected tags]}]
   (let [k (cal/date-key date)
         trxs (transactions k)
         spent (daily-spending k)
@@ -175,7 +255,7 @@
           :on-click #(reset! selected k)}
      [:div.d-flex.justify-content-between.align-items-start
       [:a.d-none.d-md-inline.link-body-emphasis.link-underline-opacity-0
-       {:href (calendar-path :week date)
+       {:href (calendar-path :week date tags)
         :title "Click here to see this week."}
        (dates/day-of-month date)]
       [:span.d-md-none (dates/day-of-month date)]
@@ -185,7 +265,7 @@
      [:ul.list-unstyled.small.mb-0.d-none.d-md-block
       (doall (map transaction-link (take month-preview-count trxs)))
       (when (pos? more)
-        [:li [:a {:href (calendar-path :week date)
+        [:li [:a {:href (calendar-path :week date tags)
                   :title "Click here to see all of the transactions in this week."}
               (str "+" more " more")]])]]))
 
@@ -256,10 +336,13 @@
 
 (defn- calendar
   [page-state]
-  (let [{:keys [view date transactions]} @page-state]
+  (let [{:keys [view date transactions tags]} @page-state]
     (if transactions
-      (let [daily-spending (cal/daily-spending transactions (or @accounts-by-id {}))
+      (let [by-id (or @accounts-by-id {})
+            transactions (cal/tagged transactions by-id tags)
+            daily-spending (cal/daily-spending transactions by-id tags)
             data {:anchor date
+                  :tags tags
                   :transactions (cal/by-date transactions)
                   :daily-spending daily-spending
                   :max-spending (max-spending view date daily-spending)
@@ -277,16 +360,16 @@
        (bs/spinner)])))
 
 (defn- index
-  [{:keys [view date]}]
+  [{:keys [view date tags]}]
   (let [page-state (r/atom {:view (parse-view view)
-                            :date (parse-date date)})]
+                            :date (parse-date date)
+                            :tags (parse-tags tags)})]
     (load-transactions page-state)
     (fn [_query-params]
-      (let [{:keys [view date]} @page-state]
-        [:div.mt-3
-         [:h1 "Calendar"]
-         [toolbar view date]
-         [calendar page-state]]))))
+      [:div.mt-3
+       [:h1 "Calendar"]
+       [toolbar page-state]
+       [calendar page-state]])))
 
 (secretary/defroute "/calendar" [query-params]
   (swap! app-state assoc

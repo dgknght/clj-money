@@ -55,28 +55,60 @@
   [transactions]
   (group-by (comp date-key :transaction/transaction-date) transactions))
 
+(defn- expense-items
+  "The transaction's items in expense accounts, with the accounts looked up
+  in accounts-by-id. Items for accounts that aren't there are left out."
+  [{:transaction/keys [items]} accounts-by-id]
+  (keep (fn [{:transaction-item/keys [account] :as item}]
+          (let [account (accounts-by-id (:id account))]
+            (when (acts/expense? account)
+              (assoc item :transaction-item/account account))))
+        items))
+
 (defn spending
   "Returns the amount spent in a transaction: the amount debited to expense
   accounts, less any amount credited to them, as by a refund. Items for
-  accounts that aren't in accounts-by-id are ignored."
-  [{:transaction/keys [items]} accounts-by-id]
-  (->> items
-       (keep (fn [{:transaction-item/keys [account] :as item}]
-               (let [account (accounts-by-id (:id account))]
-                 (when (acts/expense? account)
-                   (acts/polarize-quantity
-                     (assoc item :transaction-item/account account))))))
-       (reduce d/+ d/zero)))
+  accounts that aren't in accounts-by-id are ignored.
+
+  Given tags, only the items in expense accounts with any of the tags
+  count, unless none of the transaction's expense items has one, as when it
+  was included for a tagged credit card account: then they all count."
+  ([trx accounts-by-id]
+   (spending trx accounts-by-id #{}))
+  ([trx accounts-by-id tags]
+   (let [items (expense-items trx accounts-by-id)
+         tagged (when (seq tags)
+                  (seq (filter (comp (acts/user-tagged? tags)
+                                     :transaction-item/account)
+                               items)))]
+     (->> (or tagged items)
+          (map acts/polarize-quantity)
+          (reduce d/+ d/zero)))))
 
 (defn daily-spending
   "Returns a map of the date-key of each date with transactions to the
-  amount spent that day"
-  [transactions accounts-by-id]
-  (update-vals (by-date transactions)
-               (fn [trxs]
-                 (reduce d/+
-                         d/zero
-                         (map #(spending % accounts-by-id) trxs)))))
+  amount spent that day, counting the items spending does for the tags"
+  ([transactions accounts-by-id]
+   (daily-spending transactions accounts-by-id #{}))
+  ([transactions accounts-by-id tags]
+   (update-vals (by-date transactions)
+                (fn [trxs]
+                  (reduce d/+
+                          d/zero
+                          (map #(spending % accounts-by-id tags) trxs))))))
+
+(defn tagged
+  "Returns the transactions with an item in an account that has any of the
+  tags, or all of them when there are no tags"
+  [transactions accounts-by-id tags]
+  (if (seq tags)
+    (let [tagged? (acts/user-tagged? tags)]
+      (filter (fn [{:transaction/keys [items]}]
+                (some #(tagged? (accounts-by-id
+                                  (get-in % [:transaction-item/account :id])))
+                      items))
+              transactions))
+    transactions))
 
 (defn- ->number
   [amount]

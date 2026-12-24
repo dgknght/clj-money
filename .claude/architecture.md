@@ -60,10 +60,15 @@ into the caller's page state (issue #281).
   uses the first route that matches. Saving, deleting or cancelling goes back
   in the browser history. It doesn't require `accountant`, so the namespaces
   that link to it stay loadable by the client tests
-- `views/transactions/calendar.cljs` - `/calendar?view=month|week&date=...`,
+- `views/transactions/calendar.cljs` - `/calendar?view=month|week&date=...&tags=a,b`,
   the transactions a month or a week at a time, with the amount spent each
   day. The dates and spending come from `clj-money.calendar` (cljc, tested
-  on both sides); spending is the net of the items in expense accounts
+  on both sides); spending is the net of the items in expense accounts.
+  `tags` narrows it to transactions with an item in an account with any of
+  those user tags (`cal/tagged`); spending then counts only the tagged
+  expense items, or all of a transaction's expense items when none is
+  tagged (it matched through, say, a tagged credit card). Changing the tags
+  filters in place and updates the URL with `history.replaceState`
 - `views/trades/form.cljs` - the form for entering a trade (buy, sell,
   transfer, or reinvested dividend). The caller holds the trade in an atom,
   started with `new-trade` or `new-dividend` (from the account it's entered

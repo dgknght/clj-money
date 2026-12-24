@@ -52,9 +52,10 @@
 
 (def ^:private accounts-by-id
   {1 {:id 1 :account/type :asset}
-   2 {:id 2 :account/type :expense}
-   3 {:id 3 :account/type :expense}
-   4 {:id 4 :account/type :income}})
+   2 {:id 2 :account/type :expense :account/user-tags #{:mandatory}}
+   3 {:id 3 :account/type :expense :account/user-tags #{:discretionary}}
+   4 {:id 4 :account/type :income}
+   5 {:id 5 :account/type :liability :account/user-tags #{:credit-card}}})
 
 (defn- item
   [account-id action quantity]
@@ -75,7 +76,11 @@
    #:transaction{:transaction-date (dates/local-date "2024-05-16")
                  :description "Paycheck"
                  :items [(item 1 :debit 1000)
-                         (item 4 :credit 1000)]}])
+                         (item 4 :credit 1000)]}
+   #:transaction{:transaction-date (dates/local-date "2024-05-17")
+                 :description "Dinner out"
+                 :items [(item 5 :credit 40)
+                         (item 3 :debit 40)]}])
 
 (deftest calculate-spending
   (is (= (d/d 75)
@@ -84,10 +89,35 @@
   (is (= (d/d -10)
          (cal/spending (second transactions) accounts-by-id))
       "An amount credited to an expense account reduces spending")
-  (is (d/zero? (cal/spending (last transactions) accounts-by-id))
+  (is (d/zero? (cal/spending (nth transactions 2) accounts-by-id))
       "A transaction without expense items has no spending")
   (is (d/zero? (cal/spending (first transactions) {}))
-      "Items for unknown accounts are ignored"))
+      "Items for unknown accounts are ignored")
+  (is (= (d/d 50)
+         (cal/spending (first transactions) accounts-by-id #{:mandatory}))
+      "Given tags, only the items in tagged expense accounts count")
+  (is (= (d/d 75)
+         (cal/spending (first transactions)
+                       accounts-by-id
+                       #{:mandatory :discretionary}))
+      "An item in an account with any of the tags counts")
+  (is (= (d/d 40)
+         (cal/spending (last transactions) accounts-by-id #{:credit-card}))
+      "Every expense item counts when none of them has the tags"))
+
+(deftest filter-transactions-by-account-tag
+  (is (= ["Groceries and gas" "Grocery refund"]
+         (map :transaction/description
+              (cal/tagged transactions accounts-by-id #{:mandatory})))
+      "Transactions with an item in a tagged account are included")
+  (is (= ["Groceries and gas" "Grocery refund" "Dinner out"]
+         (map :transaction/description
+              (cal/tagged transactions
+                          accounts-by-id
+                          #{:mandatory :credit-card})))
+      "A transaction with an account having any of the tags is included")
+  (is (= 4 (count (cal/tagged transactions accounts-by-id #{})))
+      "Without tags, all of the transactions are included"))
 
 (deftest group-transactions-by-date
   (let [result (cal/by-date transactions)]
@@ -102,7 +132,17 @@
   (let [result (cal/daily-spending transactions accounts-by-id)]
     (is (= (d/d 65)
            (result (cal/date-key (dates/local-date "2024-05-15")))))
-    (is (d/zero? (result (cal/date-key (dates/local-date "2024-05-16")))))))
+    (is (d/zero? (result (cal/date-key (dates/local-date "2024-05-16")))))
+    (is (= (d/d 40)
+           (result (cal/date-key (dates/local-date "2024-05-17")))))))
+
+(deftest calculate-daily-spending-for-tags
+  (let [result (cal/daily-spending transactions
+                                   accounts-by-id
+                                   #{:mandatory})]
+    (is (= (d/d 40)
+           (result (cal/date-key (dates/local-date "2024-05-15"))))
+        "Only the items in tagged expense accounts count")))
 
 (deftest abbreviate-an-amount
   (is (= "$0" (cal/compact-amount (d/d 0))))
