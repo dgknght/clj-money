@@ -594,6 +594,20 @@ error. When the image's content isn't in image storage, it fails with
   read from a receipt, that page shows the receipt image beside the form and
   offers Reject (with a reason, via the ingestion, which deletes the
   transaction)
+- Mailboxes (issue #180): an entity can set up a mailbox for its receipts
+  to be emailed to. The app doesn't check it yet.
+  - `mailbox` entity (one per entity, unique `entity_id`): host, port,
+    username, password, folder, allowed senders (edn), and the poll state
+    (`uid-validity`, `last-uid`, `checked-at`, `error`). The password is
+    encrypted with `clj-money.crypto` (AES-GCM) using
+    `:mailbox-encryption-key` from the config (in `services/config`);
+    `api/mailboxes.clj` encrypts it on save (a blank one keeps the saved
+    one) and never returns it. Only the entity's owner can manage it: no
+    grant type covers it. Changing the host, username or folder forgets
+    `last-uid`.
+  - `views/ingestion_settings.cljs` has the Mailbox section of the receipt
+    settings drawer (`api/mailboxes.cljs`), with the last check's time or
+    error
 - `pending_review.cljs` - `load-count` sets `state/pending-review-count`,
   shown as the badge on the Review nav item. It's loaded by
   `app/watch-entity` when the entity changes, by `app/receive-entities` when
