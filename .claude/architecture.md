@@ -768,3 +768,24 @@ commodity account beneath it holds shares, so they can't share one balance:
   account under the trading account produce a warning. A commodity account
   with a completed reconciliation on or after the statement's end is left
   as it is, with a warning, rather than failing the statement
+
+## Bank Files (`bank_files.clj`)
+
+`clj-money.bank-files/parse` reads the transactions in a bank download
+(issue #482): OFX 1.x (SGML) and 2.x (XML), which covers QFX and QBO, or
+CSV. The format comes from the content (`format-of`), not the file name,
+since banks sometimes send a different format than the one asked for; a
+QIF file is refused. Each transaction is `{:transaction-date :amount
+:description}`, plus `:fit-id` (OFX `FITID`) from OFX. The amount is
+positive for money into the account and negative for money out, for a bank
+account and a credit card alike. `:date-basis :posted` posts on the date the
+bank posted it rather than the transaction date (OFX `DTUSER`, or the CSV's
+transaction date column), falling back to whichever the file has.
+`:invert?` reverses the signs. CSV columns are found by their usual names
+(Chase, Capital One) unless named with `:columns`; a file has a signed
+amount column, or a debit (money out) and a credit (money in) column. A
+file that can't be read throws an ex-info with `::bank-files/error
+::bank-files/invalid`, naming the CSV row (counted from the header). The
+parser isn't used yet: categorizing by payee rules (to be an
+`:settings/payee-rules` entity setting), duplicate matching, and the API and
+UI come in later PRs.
