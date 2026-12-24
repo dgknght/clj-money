@@ -539,7 +539,8 @@ error. When the image's content isn't in image storage, it fails with
 - `api/receipt_ingestions.clj` - `POST /api/entities/:entity-id/receipt-ingestions`
   takes the image (multipart, `image`), creates the receipt-ingestion and
   reads the receipt in a `future` with the `:receipt-reader` component,
-  passing its id as `:ingestion-id`. When
+  through `ingestion/receipt_processing.clj` (`process`), passing its id as
+  `:ingestion-id`. When
   complete, `:receipt-ingestion/receipt` holds the result in the receipt
   form's `:receipt/...` shape (accounts as refs), stored as edn.
   `GET /api/receipt-ingestions/:id` is polled by the client
