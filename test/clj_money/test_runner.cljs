@@ -29,7 +29,8 @@
             [clj-money.api.cli-logins-test]
             [clj-money.return-path-test]
             [clj-money.commands-test]
-            [clj-money.nav-test]))
+            [clj-money.nav-test]
+            [clj-money.calendar-test]))
 
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
   (set! (.-exitCode js/process) (if (t/successful? m) 0 1)))
@@ -65,4 +66,5 @@
     'clj-money.api.cli-logins-test
     'clj-money.return-path-test
     'clj-money.commands-test
-    'clj-money.nav-test))
+    'clj-money.nav-test
+    'clj-money.calendar-test))

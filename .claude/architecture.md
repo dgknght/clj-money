@@ -60,6 +60,10 @@ into the caller's page state (issue #281).
   uses the first route that matches. Saving, deleting or cancelling goes back
   in the browser history. It doesn't require `accountant`, so the namespaces
   that link to it stay loadable by the client tests
+- `views/transactions/calendar.cljs` - `/calendar?view=month|week&date=...`,
+  the transactions a month or a week at a time, with the amount spent each
+  day. The dates and spending come from `clj-money.calendar` (cljc, tested
+  on both sides); spending is the net of the items in expense accounts
 - `views/trades/form.cljs` - the form for entering a trade (buy, sell,
   transfer, or reinvested dividend). The caller holds the trade in an atom,
   started with `new-trade` or `new-dividend` (from the account it's entered

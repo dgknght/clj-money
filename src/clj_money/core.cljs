@@ -28,6 +28,7 @@
             [clj-money.views.accounts.page]
             [clj-money.views.transactions.page]
             [clj-money.views.transactions.search]
+            [clj-money.views.transactions.calendar]
             [clj-money.views.users]
             [clj-money.views.invitations]
             [clj-money.views.cli-logins]
@@ -71,6 +72,8 @@
    {:id :budgets}
    {:id :reports
     :tool-tip "Click here to view reports"}
+   {:id :calendar
+    :tool-tip "Click here to see transactions in a calendar"}
    {:id :search
     :icon :search
     :tool-tip "Click here to search transactions"}

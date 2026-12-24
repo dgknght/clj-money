@@ -449,3 +449,47 @@ $bottom-nav-height: 3.5rem;
     }
   }
 }
+
+// The transaction calendar's month view (issue #37). On a small screen the
+// days are too narrow for the amounts in full or the transactions, so they
+// show the amounts in short form, and tapping a day lists its transactions
+// below the grid.
+.calendar-month {
+  table-layout: fixed;
+
+  td.calendar-selected {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+  }
+}
+
+@include bootstrap.media-breakpoint-up(md) {
+  .calendar-month tbody tr {
+    height: 6rem;
+  }
+}
+
+@include bootstrap.media-breakpoint-down(md) {
+  .calendar-month {
+    font-size: 0.8rem;
+
+    th, td {
+      padding: 0.25rem 0.125rem;
+    }
+
+    tbody tr {
+      height: 3.5rem;
+    }
+
+    td {
+      cursor: pointer;
+    }
+
+    .calendar-amount {
+      font-size: 0.7rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+  }
+}
