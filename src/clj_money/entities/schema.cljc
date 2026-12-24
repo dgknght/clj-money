@@ -302,6 +302,8 @@
                                  {:id :failure-reason
                                   :type :keyword}
                                  {:id :rejection-reason
+                                  :type :string}
+                                 {:id :message-id
                                   :type :string}}
                        :refs #{:entity
                                :image

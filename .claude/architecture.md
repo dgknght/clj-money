@@ -595,8 +595,8 @@ error. When the image's content isn't in image storage, it fails with
   read from a receipt, that page shows the receipt image beside the form and
   offers Reject (with a reason, via the ingestion, which deletes the
   transaction)
-- Mailboxes (issue #180): an entity can set up a mailbox for its receipts
-  to be emailed to. The app doesn't check it yet.
+- Mailboxes (issue #180): an entity's receipts can be emailed to a mailbox
+  the app checks over IMAPS.
   - `mailbox` entity (one per entity, unique `entity_id`): host, port,
     username, password, folder, allowed senders (edn), and the poll state
     (`uid-validity`, `last-uid`, `checked-at`, `error`). The password is
@@ -606,6 +606,18 @@ error. When the image's content isn't in image storage, it fails with
     one) and never returns it. Only the entity's owner can manage it: no
     grant type covers it. Changing the host, username or folder forgets
     `last-uid`.
+  - `ingestion/mail.clj`: `MailClient` (`imap-client` in production, stubbed
+    in tests) and `check-mailbox`. The first check reads the folder's
+    unread messages; later ones read UIDs after `last-uid` (or unread ones
+    again if UIDVALIDITY changed). A message from a sender not allowed is
+    left alone; a Message-ID already on a receipt-ingestion is only marked
+    read; others are saved as a `message/rfc822` image and read through
+    `ingestion/receipt_processing.clj` (`process`, shared with uploads), then
+    marked read. `receipt-ingestion/message-id` is unique per entity in SQL.
+  - `::ing/mail-poller` component: a scheduled executor, off unless
+    `:mail-poller {:enabled? true :interval-minutes n}` is configured. It
+    binds the storage, publisher and image storage itself, as it runs
+    outside a request.
   - `views/ingestion_settings.cljs` has the Mailbox section of the receipt
     settings drawer (`api/mailboxes.cljs`), with the last check's time or
     error
