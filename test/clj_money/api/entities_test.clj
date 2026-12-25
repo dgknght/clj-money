@@ -230,6 +230,22 @@
                  (update-in [:settings/expense-accounts] (partial into #{} (map util/->entity-ref)))))
           "The settings are persisted"))))
 
+(deftest payee-rules-can-be-edited
+  (with-context list-context
+    (let [dining (util/->entity-ref (find-account "Dining"))
+          groceries (util/->entity-ref (find-account "Groceries"))
+          rules [#:payee-rule{:pattern "KROGER*" :account groceries}
+                 #:payee-rule{:pattern "*GRILL*" :account dining}]
+          [res retrieved] (edit-an-entity
+                            "john@doe.com"
+                            :changes {:entity/settings
+                                      {:settings/payee-rules rules}})]
+      (is (http-success? res))
+      (is (= rules
+             (->> (get-in retrieved [:entity/settings :settings/payee-rules])
+                  (mapv #(update-in % [:payee-rule/account] util/->entity-ref))))
+          "The rules are persisted in the order given"))))
+
 (deftest accent-color-can-be-edited
   (with-context list-context
     (let [[res retrieved] (edit-an-entity

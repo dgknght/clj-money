@@ -35,6 +35,7 @@
             [clj-money.views.budgets]
             [clj-money.views.receipts]
             [clj-money.views.review]
+            [clj-money.views.bank-imports]
             [clj-money.views.reconciliations.page]
             [clj-money.views.reconciliations.show]
             [clj-money.views.reports]

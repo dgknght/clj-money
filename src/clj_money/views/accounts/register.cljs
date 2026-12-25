@@ -29,7 +29,8 @@
             [clj-money.views.transactions.form :as tf]
             [clj-money.views.accounts.items :as items]
             [clj-money.views.accounts.attachments :as atts]
-            [clj-money.views.reconciliations :as recs]))
+            [clj-money.views.reconciliations :as recs]
+            [clj-money.views.bank-imports :refer [import-path]]))
 
 (defn- edit-transaction
   [transaction-item page-state]
@@ -323,6 +324,10 @@
     {:href (recs/list-path (:view-account @page-state))
      :title "Click here to see this account's reconciliations and their statements."}
     (icon-with-text :journal-check "Reconciliations")]
+   [:a.btn.btn-secondary.ms-2.d-none.d-md-block
+    {:href (import-path (:view-account @page-state))
+     :title "Click here to import the transactions in a file downloaded from the bank."}
+    (icon-with-text :file-earmark-arrow-up "Import")]
    [button {:html {:class "btn-secondary ms-2 d-none d-md-block"
                    :on-click on-export
                    :disabled @busy?

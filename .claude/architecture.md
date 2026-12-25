@@ -867,5 +867,14 @@ Review queue.
     isn't the entity's). `DELETE /api/bank-imports/:id` discards it
   - A grant's `:transaction` permissions cover bank imports
     (`grant-resource-types`), as importing creates transactions
-- Not used yet: the UI (upload, CSV columns, the plan, the rules editor)
-  comes in a later PR
+- `views/bank_imports.cljs` - the import page, `/accounts/:id/import`
+  (`import-path`), linked as "Import" from the account register. It uploads
+  the file with the options (fallback account, posted dates, reversed
+  signs, and, for a CSV file, the columns, chosen from its header, read in
+  the browser), polls until the plan is ready, and shows it: the account of
+  a new or uncategorized row can be changed and a new row skipped, then
+  "Post" sends them as changes. A failed post shows the error and "Post the
+  Rest". A drawer edits the entity's `:settings/payee-rules`, in order,
+  saved through the entities API. `bank_import_plan.cljs` holds the pure
+  parts: the starting edits, the changes they're posted as, and reading a
+  CSV header

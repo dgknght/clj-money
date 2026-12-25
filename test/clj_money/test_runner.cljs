@@ -26,6 +26,8 @@
             [clj-money.reconciliations-test]
             [clj-money.api.trading-test]
             [clj-money.api.transfers-test]
+            [clj-money.api.bank-imports-test]
+            [clj-money.bank-import-plan-test]
             [clj-money.api.cli-logins-test]
             [clj-money.return-path-test]
             [clj-money.commands-test]
@@ -63,6 +65,8 @@
     'clj-money.reconciliations-test
     'clj-money.api.trading-test
     'clj-money.api.transfers-test
+    'clj-money.api.bank-imports-test
+    'clj-money.bank-import-plan-test
     'clj-money.api.cli-logins-test
     'clj-money.return-path-test
     'clj-money.commands-test
