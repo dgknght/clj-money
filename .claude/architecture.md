@@ -359,7 +359,7 @@ A non-literal options map can still be passed as the last argument (Clojure
 
 ## Central Entity Registry (`entities/schema.cljc`)
 
-Defines all 21 entity types with their fields, refs, and primary keys.
+Defines every entity type with its fields, refs, and primary keys.
 Drives `attributes`, `reference-attributes`, `relationships`, and `prune`
 functions used throughout the codebase.
 
@@ -839,6 +839,33 @@ Review queue.
   within 7 days of the row's date. Otherwise, a row and an item that can't
   be told apart by FITID (one of them has none) match on date, amount and
   description (trimmed, any case). Each item matches one row at most
-- Not used yet: the preview and post API and the UI come in later PRs.
-  Asking the model makes `plan` slow, so the API should run it in the
-  background, as statement ingestion does
+- `process` and `post` drive a `bank-import` entity (`:account`, `:status` -
+  `:pending`, `:processing`, `:ready`, `:posted` or `:failed` - the `:plan`
+  as edn, and `:error`). Its entity is its account's: it's scoped and
+  authorized through `:account/entity`, as a lot is, and deleted with its
+  account (Datomic's `propagate-delete :account`). `process` plans the import and saves
+  the plan, `:ready`. `post` applies the user's changes (`{:index i
+  :account ref}` places a new or uncategorized row as `:categorized-by
+  :user`, which isn't pending review; `{:index i :skip? true}` skips a new
+  one, `:skipped`), then saves each new row's transaction, marking the row
+  `:posted` with its `:transaction`. A transaction that can't be saved
+  leaves the import `:failed` with the rows posted so far, and posting
+  again posts the rest. Another import of the same file, planned before
+  this one was posted, doesn't see its transactions, so posting both
+  imports them twice
+- `api/bank_imports.clj` (and `.cljs`):
+  - `POST /api/accounts/:account-id/bank-imports` (multipart `file`; optional
+    `fallback-account-id`, `date-basis` (`posted`), `invert`, and CSV
+    columns as `transaction-date-column`, `posted-date-column`,
+    `description-column`, `amount-column`, `debit-column` and
+    `credit-column`) parses the file right away, answering 422 with
+    `{:message ...}` when it can't be read, then creates the import and
+    plans it in a `future` with the `:transaction-categorizer` component.
+    The client polls `GET /api/bank-imports/:id`
+  - `POST /api/bank-imports/:id/post` with `{:changes [...]}` posts it (422
+    when it isn't ready, a change can't be applied, or a change's account
+    isn't the entity's). `DELETE /api/bank-imports/:id` discards it
+  - A grant's `:transaction` permissions cover bank imports
+    (`grant-resource-types`), as importing creates transactions
+- Not used yet: the UI (upload, CSV columns, the plan, the rules editor)
+  comes in a later PR

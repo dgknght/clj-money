@@ -29,6 +29,7 @@
             [clj-money.authorization.reconciliations]
             [clj-money.authorization.scheduled-transactions]
             [clj-money.authorization.statement-ingestions]
+            [clj-money.authorization.bank-imports]
             [clj-money.authorization.transaction-items]
             [clj-money.authorization.transactions]))
 
@@ -108,6 +109,8 @@
            #:statement-ingestion{:entity "Personal"
                                  :image "receipt.jpg"
                                  :status :pending}
+           #:bank-import{:account "Checking"
+                         :status :pending}
            #:reconciliation{:account "Checking"
                             :balance 1000M
                             :status :completed
@@ -147,7 +150,8 @@
    :lot-note
    :scheduled-transaction
    :receipt-ingestion
-   :statement-ingestion])
+   :statement-ingestion
+   :bank-import])
 
 (defn- grant-all
   [actions]

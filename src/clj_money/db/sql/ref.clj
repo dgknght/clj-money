@@ -16,4 +16,5 @@
             clj-money.db.sql.receipt-ingestions
             clj-money.db.sql.cli-logins
             clj-money.db.sql.statement-ingestions
-            clj-money.db.sql.mailboxes))
+            clj-money.db.sql.mailboxes
+            clj-money.db.sql.bank-imports))

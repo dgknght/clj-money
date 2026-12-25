@@ -20,8 +20,12 @@
   4. :fallback - the fallback account, if one is given
 
   and a transaction none of them places isn't posted. Only a transaction a
-  rule placed is posted as it is; the others are guesses, posted pending
-  the user's review.
+  rule placed, or the user (:user, see post), is posted as it is; the
+  others are guesses, posted pending the user's review.
+
+  A bank-import entity tracks an import: process plans it in the
+  background, saving the plan on it, and post posts it once the user has
+  reviewed it.
 
   A transaction the account already has isn't imported again. An item that
   was imported has the bank's ID for the transaction (OFX FITID) in
@@ -35,6 +39,7 @@
             [clojure.tools.logging :as log]
             [java-time.api :as t]
             [dgknght.app-lib.core :refer [index-by]]
+            [dgknght.app-lib.validation :as v]
             [clj-money.util :as util :refer [id=]]
             [clj-money.entities :as ents]
             [clj-money.accounts :refer [polarize-quantity
@@ -368,8 +373,8 @@
 (defn make-trx
   "Returns the transaction to post for a :new row of the plan. Money into
   the account is a debit to it, and money out a credit, for an asset account
-  and a liability alike. Unless a payee rule chose the other account, the
-  transaction is pending the user's review."
+  and a liability alike. Unless a payee rule or the user chose the other
+  account, the transaction is pending the user's review."
   [{:keys [transaction-date description amount fit-id categorized-by]
     other :account}
    account]
@@ -387,4 +392,103 @@
                                   #:transaction-item{:account (util/->entity-ref other)
                                                      :action other-action
                                                      :quantity quantity}]}
-      (not= :rule categorized-by) (assoc :transaction/review-status :pending))))
+      (not (#{:rule :user} categorized-by)) (assoc :transaction/review-status :pending))))
+
+(defn- error-message
+  [e default]
+  (if-let [errors (some->> (::v/errors (ex-data e))
+                           (tree-seq coll? seq)
+                           (filter string?)
+                           distinct
+                           seq)]
+    (string/join " " errors)
+    (or (ex-message e) default)))
+
+(defn process
+  "Plans the import of the transactions into the bank import's account (see
+  plan, which takes the same options), and saves the plan on it, ready to
+  post. Returns the bank import, :ready, or :failed with the error."
+  [bank-import transactions & {:as opts}]
+  (let [bank-import (ents/put (assoc bank-import :bank-import/status :processing))]
+    (try
+      (ents/put (assoc bank-import
+                       :bank-import/status :ready
+                       :bank-import/plan (plan (ents/find (:bank-import/account bank-import))
+                                               transactions
+                                               opts)))
+      (catch Exception e
+        (log/error e "Unable to plan the bank import")
+        (ents/put (assoc bank-import
+                         :bank-import/status :failed
+                         :bank-import/error (error-message e "The import could not be planned.")))))))
+
+(defn- invalid
+  [msg data]
+  (ex-info msg (assoc data ::error ::invalid)))
+
+(defn- apply-change
+  [plan {:keys [index account skip?] :as change}]
+  (let [{:keys [status]} (get plan index)]
+    (cond
+      (not (and (integer? index) (< -1 index (count plan))))
+      (throw (invalid "There's no transaction with that index in the import." {:change change}))
+
+      (and skip? (= :new status))
+      (assoc-in plan [index :status] :skipped)
+
+      (and account (#{:new :uncategorized} status))
+      (update-in plan [index] #(-> %
+                                   (dissoc :rule :precedent)
+                                   (assoc :status :new
+                                          :account (util/->entity-ref account)
+                                          :categorized-by :user)))
+
+      :else
+      (throw (invalid "Only a new or uncategorized transaction can be given an account, and only a new one skipped."
+                      {:change change})))))
+
+(defn- postable?
+  [{:bank-import/keys [status plan]}]
+  (or (= :ready status)
+      ; a post that stopped part of the way through can be finished
+      (and (= :failed status) (seq plan))))
+
+(defn post
+  "Posts the transactions of the bank import's plan that are :new, after
+  applying the user's changes, each one of
+
+    {:index 3 :account {:id 12}} - posts the transaction (new or
+                                   uncategorized) to the account, as it is
+    {:index 4 :skip? true}       - leaves the new transaction out
+
+  where :index is the transaction's position in the plan. The account must
+  belong to the entity (the caller checks it). Each posted transaction is
+  marked :posted, with its :transaction. Returns the bank import, :posted,
+  or, if a transaction can't be saved, :failed with the error, keeping
+  those already posted, so that posting again posts the rest.
+
+  Throws an ex-info with ::error ::invalid when the import isn't ready to
+  post or a change can't be applied."
+  [{:bank-import/keys [account] :as bank-import} & {:keys [changes]}]
+  (when-not (postable? bank-import)
+    (throw (invalid "The import isn't ready to post." {:status (:bank-import/status bank-import)})))
+  (let [account (ents/find account)
+        plan (reduce apply-change (:bank-import/plan bank-import) changes)
+        posted (atom plan)]
+    (try
+      (doseq [[index row] (map-indexed vector plan)
+              :when (= :new (:status row))]
+        (let [trx (ents/put (make-trx row account))]
+          (swap! posted update-in [index] assoc
+                 :status :posted
+                 :transaction (util/->entity-ref trx))))
+      (ents/put (assoc bank-import
+                       :bank-import/status :posted
+                       :bank-import/plan @posted
+                       :bank-import/error nil))
+      (catch Exception e
+        (log/error e "Unable to post the bank import")
+        (ents/put (assoc bank-import
+                         :bank-import/status :failed
+                         :bank-import/plan @posted
+                         :bank-import/error (error-message e "The import could not be posted.")))))))

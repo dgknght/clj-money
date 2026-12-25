@@ -1,0 +1,16 @@
+[{:db/ident :bank-import/account
+  :db/valueType :db.type/ref
+  :db/cardinality :db.cardinality/one
+  :db/doc "The account the bank download is imported into"}
+ {:db/ident :bank-import/status
+  :db/valueType :db.type/keyword
+  :db/cardinality :db.cardinality/one
+  :db/doc "The progress of the import (pending, processing, ready to post, posted, or failed)"}
+ {:db/ident :bank-import/plan
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "What importing each transaction in the download does (see clj-money.bank-imports/plan), serialized as edn"}
+ {:db/ident :bank-import/error
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "The reason the import failed"}]

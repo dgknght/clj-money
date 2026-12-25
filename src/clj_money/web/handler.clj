@@ -64,6 +64,7 @@
             [clj-money.api.images :as images-api]
             [clj-money.api.statement-ingestions :as statement-ingestions-api]
             [clj-money.api.mailboxes :as mailboxes-api]
+            [clj-money.api.bank-imports :as bank-imports-api]
             [clj-money.web.users :refer [find-user-by-auth-token]]
             [clj-money.web.apps :as apps]))
 
@@ -220,6 +221,7 @@
                  receipt-ingestions-api/routes
                  statement-ingestions-api/routes
                  mailboxes-api/routes
+                 bank-imports-api/routes
                  images-api/routes]]
                {:conflicts (fn [conflicts]
                              (log/warnf "The application has conflicting routes: %s"

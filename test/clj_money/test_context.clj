@@ -414,6 +414,12 @@
       (update-in-if [:statement-ingestion/account] (comp util/->entity-ref
                                                          #(find-account ctx %)))))
 
+(defmethod prepare :bank-import
+  [bank-import ctx]
+  (update-in bank-import
+             [:bank-import/account]
+             (comp util/->entity-ref #(find-account ctx %))))
+
 (defmethod prepare :mailbox
   [mailbox ctx]
   (update-in mailbox [:mailbox/entity] (find-entity ctx)))

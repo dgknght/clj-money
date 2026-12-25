@@ -60,7 +60,8 @@
     :cli-login             '[?x :cli-login/device-code ?cli-login-device-code]
     :receipt-ingestion     '[?x :receipt-ingestion/status ?receipt-ingestion-status]
     :statement-ingestion   '[?x :statement-ingestion/status ?statement-ingestion-status]
-    :mailbox               '[?x :mailbox/host ?mailbox-host]))
+    :mailbox               '[?x :mailbox/host ?mailbox-host]
+    :bank-import           '[?x :bank-import/status ?bank-import-status]))
 
 (defn- unbounded?
   [{:keys [where]}]
@@ -422,7 +423,8 @@
    :commodity [:price/commodity
                :lot/commodity]
    :account [:reconciliation/account
-             :lot/account] ; probably redundant
+             :lot/account ; probably redundant
+             :bank-import/account]
    :lot [:lot-item/lot
          :lot-note/lots]
    :transaction [:attachment/transaction]})

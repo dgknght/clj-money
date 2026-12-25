@@ -36,6 +36,7 @@
            "receipt_ingestion"
            "statement_ingestion"
            "mailbox"
+           "bank_import"
            "tx_meta"]))
 
 (defn apply-schema

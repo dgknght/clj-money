@@ -31,3 +31,14 @@
 (defmethod datomic/after-read :account
   [account]
   (update-in-if account [:account/price-as-of] dates/->local-date))
+
+; A bank import belongs to its account alone, so it goes with the account
+(defmethod datomic/propagate-delete :account
+  [account {:keys [api]}]
+  (->> (datomic/query api {:query '[:find ?b
+                                    :where [?b :bank-import/account ?a]
+                                    :in $ ?a]
+                           :args [(:id account)]})
+       (map (comp #(hash-map :id %)
+                  first))
+       (cons account)))

@@ -21,4 +21,5 @@
             clj-money.entities.cli-logins
             clj-money.entities.receipt-ingestions
             clj-money.entities.statement-ingestions
-            clj-money.entities.mailboxes))
+            clj-money.entities.mailboxes
+            clj-money.entities.bank-imports))

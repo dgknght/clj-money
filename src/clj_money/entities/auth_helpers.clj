@@ -44,6 +44,12 @@
   [{:statement-ingestion/keys [entity]}]
   (fetch-entity* entity))
 
+(defmethod fetch-entity :bank-import
+  [{:bank-import/keys [account]}]
+  (entities/find-by
+    {:account/_self account}
+    :entity-type :entity))
+
 (defmethod fetch-entity :mailbox
   [{:mailbox/keys [entity]}]
   (fetch-entity* entity))
@@ -113,7 +119,9 @@
    :lot-note :account
    :trade :account
    :receipt-ingestion :attachment
-   :statement-ingestion :attachment})
+   :statement-ingestion :attachment
+   ; importing a bank download creates transactions
+   :bank-import :transaction})
 
 (defn- grant-resource-type
   [resource-type]

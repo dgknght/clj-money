@@ -320,6 +320,14 @@
                          :refs #{:entity
                                  :image
                                  :account}}
+   :bank-import {:fields #{{:id :status
+                            :type :keyword}
+                           {:id :plan
+                            :type :string}
+                           {:id :error
+                            :type :string}}
+                 ; the entity is the account's
+                 :refs #{:account}}
    :mailbox {:fields #{{:id :host
                         :type :string}
                        {:id :port
