@@ -13,11 +13,11 @@ erDiagram
   user ||--o{ entity : owns
   entity ||--o{ account : "consists of"
   entity ||--o{ commodity : uses
-  entity ||--|| commodity : "has default"
-  account ||--|{ commodity : uses
-  entity ||--|{ transaction : has
-  transaction }|--|{ transaction-item : has
-  transaction-item ||--|| account : references
+  entity }o..o| commodity : "has default"
+  commodity ||--o{ account : denominates
+  entity ||--o{ transaction : has
+  transaction ||--|{ transaction-item : has
+  account ||--o{ transaction-item : "is changed by"
   user {
     string email
   }
