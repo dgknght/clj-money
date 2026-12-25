@@ -256,3 +256,35 @@
                                                          :finishReason "MAX_TOKENS"}]}})
                        jpeg)
           "gen_ai.response.finish_reasons"))))
+
+(deftest categorize-transactions
+  (let [calls (atom [])
+        categorizer (ing/transaction-categorizer {::ing/provider ::gemini/gemini
+                                                  :api-key "secret"})]
+    (with-redefs [http/post (fn [url req]
+                              (swap! calls conj [url req])
+                              {:status 200
+                               :body (assoc-in success-body
+                                               [:candidates 0 :content :parts 0 :text]
+                                               "{\"transactions\": [{\"index\": 0, \"category\": \"Groceries\"}]}")})]
+      (is (= {:transactions [{:index 0 :category "Groceries"}]}
+             (ing/categorize-transactions categorizer
+                                          [{:index 0
+                                            :transaction-date "2026-12-03"
+                                            :description "KROGER #123"
+                                            :amount -50M}]
+                                          {:id 1}
+                                          {:account-options {:category-accounts ["Groceries"]}})))
+      (let [[_ req] (first @calls)
+            body (json/parse-string (:body req) true)]
+        (is (= "0. 2026-12-03 | KROGER #123 | -50"
+               (get-in body [:contents 0 :parts 0 :text]))
+            "The transactions are sent as text")
+        (is (= ["Groceries"]
+               (get-in body [:generationConfig :responseFormat :text :schema
+                             :properties :transactions :items :properties :category :enum]))
+            "The account options constrain the response")))))
+
+(deftest an-api-key-is-required-to-categorize
+  (is (thrown? AssertionError
+               (ing/transaction-categorizer {::ing/provider ::gemini/gemini}))))

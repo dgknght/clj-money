@@ -71,6 +71,10 @@
   :db/valueType :db.type/string
   :db/cardinality :db.cardinality/one
   :db/doc "A list of hints to add to the prompt given to the LLM when ingesting a receipt."}
+ {:db/ident :settings/payee-rules
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "The (serialized) ordered list of payee rules (description pattern and account) that categorize transactions imported from a bank download"}
  {:db/ident :settings/accent-color
   :db/valueType :db.type/string
   :db/cardinality :db.cardinality/one

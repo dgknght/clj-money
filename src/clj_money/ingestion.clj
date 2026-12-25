@@ -1,7 +1,8 @@
 (ns clj-money.ingestion
   "Reads documents with a model. A provider can read receipts, statements,
-  or both, and each kind of document is read by a system component of its
-  own (see clj-money.ingestion.reader).
+  or both, and can categorize transactions imported from a bank download.
+  Each kind of document is read by a system component of its own (see
+  clj-money.ingestion.reader).
 
   A reader can decorate another, the one it's configured with under :reader,
   so that readers are composed in the config, e.g.:
@@ -25,6 +26,15 @@
     {:page-images [png-bytes ...]} or, base64-encoded for a reader that's
     sent them that way, {:images [base64 ...]}."))
 
+(defprotocol TransactionCategorizer
+  (categorize-transactions [_ transactions entity opts]
+    "Suggest the account on the other side of each of the transactions
+    imported from a bank download (see clj-money.bank-imports). Each
+    transaction is a map of :index, :transaction-date, :description and
+    :amount. opts has the :account-options (see
+    clj-money.ingestion.transactions/account-options). Returns the model's
+    answer, {:transactions [{:index 0 :category \"Household/Groceries\"}]}."))
+
 (defprotocol Closeable
   (close [_] "Release resources held by the instance."))
 
@@ -46,6 +56,11 @@
   Given a reader in place of a config, returns the reader."
   provider)
 
+(defmulti transaction-categorizer
+  "Returns a TransactionCategorizer (and Closeable) for the provider in the
+  config. Given a categorizer in place of a config, returns it."
+  provider)
+
 (defmethod receipt-reader ::reader
   [reader]
   reader)
@@ -53,6 +68,10 @@
 (defmethod statement-reader ::reader
   [reader]
   reader)
+
+(defmethod transaction-categorizer ::reader
+  [categorizer]
+  categorizer)
 
 (defmethod receipt-reader :default
   [{::keys [provider]}]
@@ -62,4 +81,9 @@
 (defmethod statement-reader :default
   [{::keys [provider]}]
   (throw (ex-info (format "The %s reader can't read statements." provider)
+                  {:provider provider})))
+
+(defmethod transaction-categorizer :default
+  [{::keys [provider]}]
+  (throw (ex-info (format "The %s reader can't categorize transactions." provider)
                   {:provider provider})))

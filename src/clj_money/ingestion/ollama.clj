@@ -8,6 +8,7 @@
             [clj-http.client :as http]
             [clj-money.ingestion.receipts :as rcpts]
             [clj-money.ingestion.statements :as stmts]
+            [clj-money.ingestion.transactions :as trxs]
             [clj-money.ingestion :as ing]))
 
 (defn- url
@@ -237,6 +238,29 @@
                   :statement
                   opts)))
 
+; Categorizing a batch of transactions is a short text request, with a
+; short answer for each transaction
+(def ^:private transaction-defaults
+  {:model "qwen3:8b"
+   :num-ctx 16384
+   :num-predict 4096
+   ; with thinking on, the reasoning uses up the output tokens
+   :think false})
+
+(defn- categorize-transactions*
+  [transactions entity {:keys [account-options] :as opts}]
+  {:pre [entity]}
+  (let [opts (merge transaction-defaults opts)]
+    (send-request (request-body []
+                                (str (:text (trxs/contents transactions))
+                                     "\n\n"
+                                     (trxs/prompt entity))
+                                (trxs/schema account-options)
+                                opts)
+                  ; not the transactions, which would put them in the log
+                  :transactions
+                  opts)))
+
 (defmethod ing/receipt-reader ::ollama
   [config]
   (reify
@@ -258,5 +282,17 @@
       (read-statement* contents
                        entity
                        (merge config opts)))
+    ing/Closeable
+    (close [_])))
+
+(defmethod ing/transaction-categorizer ::ollama
+  [config]
+  (reify
+    ing/TransactionCategorizer
+    (categorize-transactions
+      [_ transactions entity opts]
+      (categorize-transactions* transactions
+                                entity
+                                (merge config opts)))
     ing/Closeable
     (close [_])))

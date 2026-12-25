@@ -142,12 +142,12 @@
 (dbtest an-ingested-transaction-requires-a-review-status
   (with-context base-context
     (assert-invalid (assoc (attributes) :transaction/source :ingestion)
-                    {:transaction/review-status ["An ingested transaction must have a review status, and only an ingested transaction can be pending review"]})))
+                    {:transaction/review-status ["An ingested transaction must have a review status, and only an ingested or imported transaction can be pending review"]})))
 
 (dbtest a-user-transaction-cannot-be-pending-review
   (with-context base-context
     (assert-invalid (assoc (attributes) :transaction/review-status :pending)
-                    {:transaction/review-status ["An ingested transaction must have a review status, and only an ingested transaction can be pending review"]})))
+                    {:transaction/review-status ["An ingested transaction must have a review status, and only an ingested or imported transaction can be pending review"]})))
 
 (dbtest a-user-transaction-can-be-accepted
   (with-context base-context

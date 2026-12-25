@@ -198,3 +198,30 @@
                         #"can't read a PDF"
                         (read-statement (io/file "fixtures/statements/checking.pdf")
                                         {}))))
+
+(deftest categorize-transactions
+  (let [calls (atom [])
+        categorizer (ing/transaction-categorizer {::ing/provider ::ollama/ollama})
+        result (with-redefs [http/post (fn [_url req]
+                                         (swap! calls conj req)
+                                         {:status 200
+                                          :body {:response "{\"transactions\": [{\"index\": 0, \"category\": \"Groceries\"}]}"}})]
+                 (ing/categorize-transactions categorizer
+                                              [{:index 0
+                                                :transaction-date "2026-12-03"
+                                                :description "KROGER #123"
+                                                :amount -50M}]
+                                              {:id 1}
+                                              {:account-options {:category-accounts ["Groceries"]}}))
+        body (json/parse-string (:body (first @calls)) true)]
+    (is (= {:transactions [{:index 0 :category "Groceries"}]}
+           result)
+        "The model's answer is returned")
+    (is (re-find #"0\. 2026-12-03 \| KROGER #123 \| -50" (:prompt body))
+        "The transactions are sent with the prompt")
+    (is (= "qwen3:8b" (:model body))
+        "A text model is used by default")
+    (is (nil? (:images body)))
+    (is (= ["Groceries"]
+           (get-in body [:format :properties :transactions :items :properties :category :enum]))
+        "The account options constrain the response")))

@@ -427,7 +427,8 @@ Provides:
 ## Receipt Ingestion (`ingestion/`)
 
 A photo of a receipt is read by a vision model and turned into a transaction.
-- `ingestion.clj` - the `ReceiptReader`, `StatementReader` and `Closeable`
+- `ingestion.clj` - the `ReceiptReader`, `StatementReader`,
+  `TransactionCategorizer` (see Bank Imports) and `Closeable`
   protocols, and the `receipt-reader` and `statement-reader` multimethods,
   which build a provider's reader from config (`:ingestion` in
   `env/dev/config.edn`). `ingestion/reader.clj` defines a component for each,
@@ -785,7 +786,59 @@ transaction date column), falling back to whichever the file has.
 (Chase, Capital One) unless named with `:columns`; a file has a signed
 amount column, or a debit (money out) and a credit (money in) column. A
 file that can't be read throws an ex-info with `::bank-files/error
-::bank-files/invalid`, naming the CSV row (counted from the header). The
-parser isn't used yet: categorizing by payee rules (to be an
-`:settings/payee-rules` entity setting), duplicate matching, and the API and
-UI come in later PRs.
+::bank-files/invalid`, naming the CSV row (counted from the header).
+
+## Bank Imports (`bank_imports.clj`)
+
+`clj-money.bank-imports/plan` works out what importing the parsed
+transactions into an account would do, giving each a `:status`: `:new`
+(with the other side's `:account`, and the step that chose it in
+`:categorized-by`), `:duplicate` (with the existing `:transaction`) or
+`:uncategorized`. Transactions with no amount are left out. `make-trx`
+builds the transaction to post for a `:new` one: money into the account
+debits it, for an asset and a liability alike, `:transaction/source` is
+`:bank-import`, and the account's item keeps the bank's ID in
+`:transaction-item/fit-id`.
+
+The other account comes from the first of these steps that places the
+transaction. Only `:rule` is trusted: the others are guesses, posted
+pending review (`:transaction/review-status :pending`, which only an
+`:ingestion` or `:bank-import` transaction may have), so they land in the
+Review queue.
+1. `:rule` (with `:rule`): payee rules are the entity setting
+   `:settings/payee-rules`, an ordered vector of
+   `#:payee-rule{:pattern :account}`. The first pattern that matches the
+   whole description wins; `*` matches any text and `?` one character, in
+   any case (as in money-cli's `--rules`). They're stored as data, not refs
+   (a JSON array in SQL, an edn string in Datomic), so `before-save` keeps
+   only each account's id, the spec checks that the accounts belong to the
+   entity, and `plan` ignores a rule whose account no longer exists or is
+   the account being imported into
+2. `:history` (with the `:precedent` transaction): the other account of the
+   account's transaction, over the past year, whose description is most like
+   the row's (`ingestion.text/similarity`, leaving out words with digits,
+   such as store numbers; at least 0.5), latest first among equals. It must
+   have two items and not be pending review, so earlier guesses aren't built
+   on
+3. `:model`: the `:categorizer` option, a `TransactionCategorizer`
+   (`ingestion.clj`, `categorize-transactions`), is sent the rows still
+   unplaced, 100 at a time, each with its index in the plan. The prompt and
+   schema are in `ingestion/transactions.clj`; the choices are the statement
+   categories (`statements/account-options`) and the expense hints apply.
+   Ollama (`qwen3:8b`, text only), Gemini and `::otel-ing/observable`
+   implement it. A suggestion that isn't an account, or is the account
+   itself, is ignored; if the model fails, the step is skipped with a
+   warning. The `::ing/transaction-categorizer` component is configured
+   like the readers, under `:ingestion :transactions` (or the shared
+   config). It's optional: with no provider for it, it's nil (as in
+   production until a `:transactions` reader is configured). The handler
+   gets it as `:transaction-categorizer`
+4. `:fallback`: the `:fallback-account`, if given. Otherwise the row is
+   `:uncategorized` and isn't posted
+- Duplicates: a row matches an item in the account with the same FITID,
+  within 7 days of the row's date. Otherwise, a row and an item that can't
+  be told apart by FITID (one of them has none) match on date, amount and
+  description (trimmed, any case). Each item matches one row at most
+- Not used yet: the preview and post API and the UI come in later PRs.
+  Asking the model makes `plan` slow, so the API should run it in the
+  background, as statement ingestion does

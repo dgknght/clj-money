@@ -9,12 +9,15 @@
   [entity]
   (-> entity
       (update-in-if [:entity/settings :settings/expense-hints] pr-str)
+      (update-in-if [:entity/settings :settings/payee-rules] pr-str)
       (update-in-if [:entity/settings :settings/budget-tags] pr-str)
       (update-in-if [:entity/settings :settings/monitor-order] pr-str)))
 
 (defmethod datomic/after-read :entity
   [entity]
-  (update-in-if entity [:entity/settings :settings/expense-hints] edn/read-string))
+  (-> entity
+      (update-in-if [:entity/settings :settings/expense-hints] edn/read-string)
+      (update-in-if [:entity/settings :settings/payee-rules] edn/read-string)))
 
 (def ^:private account-set-attrs
   "Settings that hold a set of accounts. A ref with cardinality many only

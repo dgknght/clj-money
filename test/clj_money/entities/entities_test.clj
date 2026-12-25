@@ -204,6 +204,65 @@
           (is (= expected (ingestion-settings (entities/find-by {:entity/name "Personal"})))
               "The removals persist when the entity is re-fetched"))))))
 
+(defn- payee-rules
+  [entity]
+  (->> (get-in entity [:entity/settings :settings/payee-rules])
+       (mapv #(update-in % [:payee-rule/account] :id))))
+
+(dbtest update-payee-rules
+  (with-context list-context
+    (let [dining (find-account "Dining")
+          groceries (find-account "Groceries")
+          entity (entities/put
+                   (assoc (find-entity "Personal")
+                          :entity/settings
+                          {:settings/payee-rules
+                           [#:payee-rule{:pattern "KROGER*"
+                                         :account groceries}
+                            #:payee-rule{:pattern "*pizza*"
+                                         :account (util/->entity-ref dining)}]}))
+          expected [#:payee-rule{:pattern "KROGER*"
+                                 :account (:id groceries)}
+                    #:payee-rule{:pattern "*pizza*"
+                                 :account (:id dining)}]]
+      (is (= expected (payee-rules entity))
+          "The rules are returned in order after the initial save")
+      (is (= expected (payee-rules (entities/find-by {:entity/name "Personal"})))
+          "The rules persist in order when the entity is re-fetched")
+      (testing "a rule can be removed"
+        (entities/put (update-in entity
+                                 [:entity/settings :settings/payee-rules]
+                                 (comp vec rest)))
+        (is (= (rest expected)
+               (payee-rules (entities/find-by {:entity/name "Personal"})))
+            "The removal persists")))))
+
+(dbtest payee-rule-accounts-must-belong-to-the-entity
+  (with-context list-context
+    (let [other (entities/put #:account{:entity (find-entity "Business")
+                                        :type :expense
+                                        :name "Rent"
+                                        :commodity (find-commodity "USD")})]
+      (assert-invalid (assoc (find-entity "Personal")
+                             :entity/settings
+                             {:settings/payee-rules
+                              [#:payee-rule{:pattern "LANDLORD*"
+                                            :account (util/->entity-ref other)}]})
+                      {:entity/settings
+                       {:settings/payee-rules
+                        ["Payee rule accounts must belong to the entity"]}}))))
+
+(dbtest a-payee-rule-must-have-a-pattern
+  (with-context list-context
+    (assert-invalid (assoc (find-entity "Personal")
+                           :entity/settings
+                           {:settings/payee-rules
+                            [#:payee-rule{:pattern ""
+                                          :account (util/->entity-ref (find-account "Dining"))}]})
+                    {:entity/settings
+                     {:settings/payee-rules
+                      {0 {:payee-rule/pattern ["Pattern is required"]}}}})))
+
 (dbtest set-and-clear-an-accent-color
   (with-context list-context
     (let [entity (entities/put (assoc (find-entity "Personal")

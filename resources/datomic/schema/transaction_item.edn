@@ -28,6 +28,10 @@
   :db/valueType :db.type/string
   :db/cardinality :db.cardinality/one
   :db/doc "A note about this action on the account"}
+ {:db/ident :transaction-item/fit-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "The bank's ID for the transaction (OFX FITID) in a bank download imported into the item's account"}
  {:db/ident :transaction-item/reconciliation
   :db/valueType :db.type/ref
   :db/cardinality :db.cardinality/one

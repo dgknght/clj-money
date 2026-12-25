@@ -1,5 +1,6 @@
 (ns clj-money.ingestion.gemini
-  "Reads receipts and statements with the Google Gemini API"
+  "Reads receipts and statements, and categorizes imported transactions,
+  with the Google Gemini API"
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.pprint :refer [pprint]]
@@ -13,6 +14,7 @@
             [clj-money.otel :as otel]
             [clj-money.ingestion.receipts :as rcpts]
             [clj-money.ingestion.statements :as stmts]
+            [clj-money.ingestion.transactions :as trxs]
             [clj-money.ingestion :as ing]))
 
 (defn- content-type
@@ -205,6 +207,15 @@
                  (merge {:max-output-tokens 32768}
                         opts)))
 
+(defn- categorize-transactions*
+  [transactions entity {:keys [account-options] :as opts}]
+  {:pre [entity]}
+  (read-document (trxs/contents transactions)
+                 "categorization"
+                 (trxs/prompt entity)
+                 (trxs/schema account-options)
+                 opts))
+
 (defmethod ing/receipt-reader ::gemini
   [{:keys [api-key] :as config}]
   {:pre [api-key]}
@@ -229,5 +240,18 @@
       (read-statement* source
                        entity
                        (merge config opts)))
+    ing/Closeable
+    (close [_])))
+
+(defmethod ing/transaction-categorizer ::gemini
+  [{:keys [api-key] :as config}]
+  {:pre [api-key]}
+  (reify
+    ing/TransactionCategorizer
+    (categorize-transactions
+      [_ transactions entity opts]
+      (categorize-transactions* transactions
+                                entity
+                                (merge config opts)))
     ing/Closeable
     (close [_])))

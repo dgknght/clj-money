@@ -14,6 +14,8 @@
     (read-receipt [_ source entity opts] (read source entity opts))
     ing/StatementReader
     (read-statement [_ source entity opts] (read source entity opts))
+    ing/TransactionCategorizer
+    (categorize-transactions [_ transactions entity opts] (read transactions entity opts))
     ing/Closeable
     (close [_])))
 
@@ -22,6 +24,10 @@
   (stub-reader config))
 
 (defmethod ing/statement-reader ::stub
+  [config]
+  (stub-reader config))
+
+(defmethod ing/transaction-categorizer ::stub
   [config]
   (stub-reader config))
 
@@ -224,3 +230,27 @@
   (let [stream (java.io.ByteArrayInputStream. (.getBytes "%PDF-1.7"))]
     (is (empty? (select-keys (traced-receipt stream) content-keys)))
     (is (= 8 (.available stream)) "The stream is left for the reader")))
+
+(deftest record-the-token-usage-of-categorizing-transactions
+  (let [[result recorded]
+        (record-metrics
+          #(ing/categorize-transactions
+             (ing/transaction-categorizer
+               (observable (fn [& _]
+                             (with-meta {:transactions []}
+                                        {::ing/usage {:model "response-model"
+                                                      :input-tokens 700
+                                                      :output-tokens 40}}))))
+             [{:index 0 :description "KROGER"}]
+             {:id 1}
+             {}))]
+    (is (= {:transactions []} result)
+        "The result of the decorated categorizer is returned")
+    (is (= [700 40]
+           (->> recorded
+                (filter (comp #(get % "gen_ai.token.type") second))
+                (map first)))
+        "The input and output tokens are recorded")
+    (is (= "transactions"
+           (get-in recorded [0 1 "clj_money.ingestion.document"]))
+        "The call is attributed to categorizing transactions")))

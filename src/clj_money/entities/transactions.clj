@@ -50,14 +50,18 @@
              :path [:transaction/items]})
 
 (defn- review-status-matches-source?
+  "An ingested transaction always has a review status. One imported from a
+  bank download has one only when no payee rule categorized it. Nothing else
+  can be pending review."
   [input]
   (let [{:transaction/keys [source review-status]} (unbox input)]
-    (if (= :ingestion source)
-      (some? review-status)
+    (case source
+      :ingestion (some? review-status)
+      :bank-import true
       (not= :pending review-status))))
 
 (v/reg-spec review-status-matches-source?
-            {:message "An ingested transaction must have a review status, and only an ingested transaction can be pending review"
+            {:message "An ingested transaction must have a review status, and only an ingested or imported transaction can be pending review"
              :path [:transaction/review-status]})
 
 (defn- qty-comparable

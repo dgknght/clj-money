@@ -177,6 +177,8 @@
                                 {:id :action
                                  :type :keyword}
                                 {:id :memo
+                                 :type :string}
+                                {:id :fit-id
                                  :type :string}}
                       :refs #{:account
                               :reconciliation}}

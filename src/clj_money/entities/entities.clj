@@ -2,6 +2,7 @@
   (:require [clojure.spec.alpha :as s]
             [clojure.pprint :refer [pprint]]
             [dgknght.app-lib.core :refer [assoc-if
+                                          update-in-if
                                           present?]]
             [dgknght.app-lib.validation :as v]
             [clj-money.util :as util :refer [id=]]
@@ -26,6 +27,20 @@
             {:message "Default commodity must belong to the entity"
              :path [:entity/settings :settings/default-commodity]})
 
+(defn- payee-rule-accounts-belong-to-entity?
+  [{:as entity {:settings/keys [payee-rules]} :entity/settings}]
+  (let [ids (->> payee-rules
+                 (map (comp :id :payee-rule/account))
+                 distinct)]
+    (or (empty? ids)
+        (let [accounts (entities/find-many ids)]
+          (and (= (count ids) (count accounts))
+               (every? #(id= entity (:account/entity %))
+                       accounts))))))
+(v/reg-spec payee-rule-accounts-belong-to-entity?
+            {:message "Payee rule accounts must belong to the entity"
+             :path [:entity/settings :settings/payee-rules]})
+
 (s/def :entity/name (s/and string?
                      present?))
 (s/def :entity/user ::entities/entity-ref)
@@ -43,6 +58,13 @@
 (s/def :settings/payment-methods (s/coll-of ::entities/entity-ref :kind set?))
 (s/def :settings/expense-accounts (s/coll-of ::entities/entity-ref :kind set?))
 (s/def :settings/expense-hints (s/coll-of string? :kind sequential?))
+(s/def :payee-rule/pattern (s/and string? present?))
+(s/def :payee-rule/account ::entities/entity-ref)
+(s/def ::payee-rule (s/keys :req [:payee-rule/pattern
+                                  :payee-rule/account]))
+; Ordered: the first rule whose pattern matches a transaction's description
+; chooses its account (see clj-money.bank-imports)
+(s/def :settings/payee-rules (s/coll-of ::payee-rule :kind vector?))
 (s/def :settings/accent-color (s/nilable (s/and string?
                                                 #(re-matches #"#[0-9a-fA-F]{6}" %))))
 (s/def :entity/settings (s/nilable
@@ -54,6 +76,7 @@
                                         :settings/payment-methods
                                         :settings/expense-accounts
                                         :settings/expense-hints
+                                        :settings/payee-rules
                                         :settings/accent-color])))
 
 (s/def ::entities/entity (s/and (s/keys :req [:entity/name
@@ -62,4 +85,13 @@
                                               :entity/price-date-range
                                               :entity/transaction-date-range])
                                 name-is-unique?
-                                default-commodity-belongs-to-entity?))
+                                default-commodity-belongs-to-entity?
+                                payee-rule-accounts-belong-to-entity?))
+
+(defmethod entities/before-save :entity
+  [entity]
+  ; The rules are stored as data, not as refs the storage resolves, so keep
+  ; only each account's id
+  (update-in-if entity
+                [:entity/settings :settings/payee-rules]
+                (partial mapv #(update-in % [:payee-rule/account] util/->entity-ref))))

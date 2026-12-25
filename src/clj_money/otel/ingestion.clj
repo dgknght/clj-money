@@ -91,7 +91,11 @@
 
     (string? (:text source))
     (otel/set-attribute span :clj-money :ingestion :content :text-length
-                        (long (count (:text source))))))
+                        (long (count (:text source))))
+
+    (:count source)
+    (otel/set-attribute span :clj-money :ingestion :content :count
+                        (long (:count source)))))
 
 (defn- observe
   [document read-fn source {::ing/keys [provider] :keys [model]} opts]
@@ -157,6 +161,21 @@
     ing/Closeable
     (close [_] (ing/close reader))))
 
+(defn- observable-transaction-categorizer
+  "Decorates the transaction categorizer as observable-receipt-reader
+  decorates a receipt reader. The span carries the number of transactions."
+  [categorizer config]
+  (reify
+    ing/TransactionCategorizer
+    (categorize-transactions [_ transactions entity opts]
+      (observe "transactions"
+               #(ing/categorize-transactions categorizer transactions entity opts)
+               {:count (count transactions)}
+               config
+               opts))
+    ing/Closeable
+    (close [_] (ing/close categorizer))))
+
 (defn- decorated-config
   "Returns the config of the reader that calls the model, the innermost of
   the readers composed in the config"
@@ -177,3 +196,9 @@
   {:pre [reader]}
   (observable-statement-reader (ing/statement-reader reader)
                                (decorated-config config)))
+
+(defmethod ing/transaction-categorizer ::observable
+  [{:keys [reader] :as config}]
+  {:pre [reader]}
+  (observable-transaction-categorizer (ing/transaction-categorizer reader)
+                                      (decorated-config config)))

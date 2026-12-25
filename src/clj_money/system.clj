@@ -65,6 +65,7 @@
     ::services/config (services/config env)
     ::ingestion/receipt-reader (:ingestion env)
     ::ingestion/statement-reader (:ingestion env)
+    ::ingestion/transaction-categorizer (:ingestion env)
     ::web/handler {:env (ig/ref ::env)
                    :storage (ig/ref ::db/storage)
                    :publisher (ig/ref ::entities/publisher)
@@ -74,6 +75,7 @@
                    :services (ig/ref ::services/config)
                    :receipt-reader (ig/ref ::ingestion/receipt-reader)
                    :statement-reader (ig/ref ::ingestion/statement-reader)
+                   :transaction-categorizer (ig/ref ::ingestion/transaction-categorizer)
                    :monitor-cache (ig/ref ::monitor-cache/cache)
                    :report-cache (ig/ref ::report-cache/cache)}
     ::web/server {:handler (ig/ref ::web/handler)

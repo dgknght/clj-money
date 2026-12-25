@@ -63,6 +63,9 @@
 (s/def :transaction-item/debit-item ::account-item)
 (s/def :transaction-item/credit-item ::account-item)
 (s/def :transaction-item/memo (s/nilable string?))
+; The bank's ID for the transaction (OFX FITID), on the item in the account
+; whose bank download it was imported from
+(s/def :transaction-item/fit-id (s/nilable string?))
 (s/def :transaction/entity ::entity-ref)
 (s/def :transaction/transaction-date dates/local-date?)
 (s/def :transaction/debit-account ::entity-ref)
@@ -74,10 +77,11 @@
                                        (s/and integer?
                                               (complement neg?))))
 
-; A transaction without a source was created by the user
-(s/def :transaction/source (s/nilable #{:user :ingestion}))
-; Only ingested transactions need to be reviewed. A rejected transaction is
-; deleted, so there is no :rejected status.
+; A transaction without a source was created by the user. :ingestion is read
+; from a receipt or statement, :bank-import from a bank download.
+(s/def :transaction/source (s/nilable #{:user :ingestion :bank-import}))
+; Only ingested and imported transactions need to be reviewed. A rejected
+; transaction is deleted, so there is no :rejected status.
 (s/def :transaction/review-status (s/nilable #{:pending :accepted}))
 
 (s/def ::common-transaction (s/keys :req [:transaction/entity

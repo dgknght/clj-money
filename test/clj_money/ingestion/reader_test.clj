@@ -103,3 +103,32 @@
                         (ig/init-key ::ing/receipt-reader
                                      {::ing/provider ::recording
                                       :read (atom nil)}))))
+
+(defmethod ing/transaction-categorizer ::stub
+  [{:keys [name] :or {name "unnamed"}}]
+  (reify
+    ing/TransactionCategorizer
+    (categorize-transactions [_ _transactions _entity _opts] {:reader name})
+    ing/Closeable
+    (close [_] (swap! closed conj name))))
+
+(deftest transactions-can-have-their-own-categorizer
+  (reset! closed [])
+  (let [categorizer (ig/init-key ::ing/transaction-categorizer
+                                 {::ing/provider ::stub
+                                  :name "default"
+                                  :transactions {::ing/provider ::stub
+                                                 :name "local"}})]
+    (is (= "local" (:reader (ing/categorize-transactions categorizer [] {:id 1} {})))
+        "The categorizer under :transactions is used")
+    (ig/halt-key! ::ing/transaction-categorizer categorizer)
+    (is (= ["local"] @closed)
+        "The categorizer is closed")))
+
+(deftest the-transaction-categorizer-is-optional
+  (is (nil? (ig/init-key ::ing/transaction-categorizer
+                         {:receipts {::ing/provider ::stub}
+                          :statements {::ing/provider ::stub}}))
+      "Without a provider for transactions, there's no categorizer")
+  (is (nil? (ig/halt-key! ::ing/transaction-categorizer nil))
+      "Halting a missing categorizer does nothing"))
