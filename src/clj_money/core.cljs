@@ -4,7 +4,7 @@
             [reagent.core :as r]
             [reagent.ratom :refer [make-reaction]]
             [reagent.cookies :as cookies]
-            [reagent.dom :refer [render]]
+            [reagent.dom.client :as rdc]
             [secretary.core :as secretary :include-macros true]
             [accountant.core :as accountant]
             [dgknght.app-lib.inflection :refer [humanize]]
@@ -345,7 +345,8 @@
   (let [mounted? (r/cursor app-state [:mounted?])]
     (when-not @mounted?
       (swap! app-state assoc :mounted? true :page #'dashboard/index)
-      (render [current-page] (.getElementById js/document "app")))))
+      (rdc/render (rdc/create-root (.getElementById js/document "app"))
+                  [current-page]))))
 
 (defn- fetch-current-user []
   (+busy)
