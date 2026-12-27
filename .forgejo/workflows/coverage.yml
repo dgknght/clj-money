@@ -10,7 +10,7 @@ on:
 
 jobs:
   coverage:
-    runs-on: podman
+    runs-on: heavy
     env:
       # env/test/config.edn ignores environment variables, so override it
       # with JVM system properties

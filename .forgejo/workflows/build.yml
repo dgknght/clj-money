@@ -9,7 +9,7 @@ on:
 
 jobs:
   test:
-    runs-on: podman
+    runs-on: heavy
     env:
       # env/test/config.edn ignores environment variables, so override it
       # with JVM system properties
@@ -99,7 +99,7 @@ jobs:
   publish:
     needs: [ test, tag ]
     if: needs.tag.result == 'success'
-    runs-on: podman
+    runs-on: heavy
     strategy:
       fail-fast: false
       matrix:
