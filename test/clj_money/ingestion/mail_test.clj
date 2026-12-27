@@ -46,24 +46,35 @@
   (read-bytes (io/file "fixtures/emails" filename)))
 
 (defn- client
-  "Returns a mail client that returns the messages and records the UIDs it
-  marks read in the marked atom, and the passwords it's given in the
-  passwords atom"
-  [{:keys [messages uid-validity marked passwords]
+  "Returns a mail client that returns the messages, in the Receipts folder
+  unless given a map of folder names to messages, and that records the UIDs
+  it marks read in the marked atom (by folder, when given a map), the
+  passwords it's given in the passwords atom, and the folders and states
+  it's asked to fetch in the fetched atom. A folder whose messages are an
+  exception fails."
+  [{:keys [messages uid-validity marked passwords fetched]
     :or {uid-validity 99}}]
-  (reify mail/MailClient
-    (fetch-messages [_ _mailbox password]
-      (when passwords (swap! passwords conj password))
-      {:uid-validity uid-validity
-       :messages messages})
-    (mark-read [_ _mailbox _password uids]
-      (swap! marked into uids))))
+  (let [by-folder? (map? messages)
+        messages (if by-folder? messages {"Receipts" messages})]
+    (reify mail/MailClient
+      (fetch-messages [_ _mailbox folder state password]
+        (when passwords (swap! passwords conj password))
+        (when fetched (swap! fetched conj [folder state]))
+        (let [msgs (get-in messages [folder])]
+          (when (instance? Exception msgs)
+            (throw msgs))
+          {:uid-validity uid-validity
+           :messages msgs}))
+      (mark-read [_ _mailbox folder _password uids]
+        (if by-folder?
+          (swap! marked update-in [folder] (fnil into []) uids)
+          (swap! marked into uids))))))
 
 (def ^:private failing-client
   (reify mail/MailClient
-    (fetch-messages [_ _mailbox _password]
+    (fetch-messages [_ _mailbox _folder _state _password]
       (throw (ex-info "Authentication failed" {})))
-    (mark-read [_ _mailbox _password _uids])))
+    (mark-read [_ _mailbox _folder _password _uids])))
 
 (def ^:private mailbox-context
   (conj basic-context
@@ -72,7 +83,7 @@
                   :port 993
                   :username "receipts@example.com"
                   :password (crypto/encrypt "secret" test-key)
-                  :folder "Receipts"
+                  :folders ["Receipts"]
                   :allowed-senders ["@kroger.example.com"]}))
 
 (defn- configure-ingestion! []
@@ -117,9 +128,9 @@
           "The email is saved")
       (is (= [5] @marked)
           "The message that was read is marked read, and the other is left alone")
-      (is (comparable? #:mailbox{:uid-validity 99
-                                 :last-uid 6}
-                       (entities/find checked))
+      (is (= {"Receipts" {:uid-validity 99
+                          :last-uid 6}}
+             (:mailbox/folder-states (entities/find checked)))
           "The last message seen is recorded")
       (is (nil? (:mailbox/error (entities/find checked)))
           "No error is recorded")
@@ -142,6 +153,79 @@
       (is (= [5 5] @marked)
           "The message is marked read again"))))
 
+(def ^:private two-folder-context
+  (conj basic-context
+        #:mailbox{:entity "Personal"
+                  :host "imap.example.com"
+                  :port 993
+                  :username "receipts@example.com"
+                  :password (crypto/encrypt "secret" test-key)
+                  :folders ["Receipts" "Labels/Receipts"]
+                  :folder-states {"Receipts" {:uid-validity 99
+                                              :last-uid 4}}}))
+
+(deftest read-the-receipts-in-each-folder
+  (with-context two-folder-context
+    (configure-ingestion!)
+    (let [marked (atom {})
+          fetched (atom [])
+          checked (mail/check-mailbox
+                    (find-mailbox "Personal")
+                    {:client (client {:messages {"Receipts" [{:uid 5 :content (email "plain.eml")}]
+                                                 "Labels/Receipts" [{:uid 12 :content (email "plain.eml")}
+                                                                    {:uid 13 :content (email "html.eml")}]}
+                                      :marked marked
+                                      :fetched fetched})
+                     :reader reader
+                     :key test-key})]
+      (is (= [["Receipts" {:uid-validity 99 :last-uid 4}]
+              ["Labels/Receipts" nil]]
+             @fetched)
+          "Each folder is checked from where its last check left off")
+      (is (= 2 (count (ingestions)))
+          "The receipts are read, and a message in both folders is read once")
+      (is (= {"Receipts" [5]
+              "Labels/Receipts" [12 13]}
+             @marked)
+          "The messages are marked read in their folders")
+      (is (= {"Receipts" {:uid-validity 99 :last-uid 5}
+              "Labels/Receipts" {:uid-validity 99 :last-uid 13}}
+             (:mailbox/folder-states (entities/find checked)))
+          "The last message seen in each folder is recorded"))))
+
+(deftest a-new-uid-validity-starts-the-folder-over
+  (with-context two-folder-context
+    (let [checked (mail/check-mailbox
+                    (find-mailbox "Personal")
+                    {:client (client {:messages {"Receipts" [{:uid 2 :content (email "plain.eml")}]
+                                                 "Labels/Receipts" []}
+                                      :uid-validity 100
+                                      :marked (atom {})})
+                     :reader reader
+                     :key test-key})]
+      (is (= {:uid-validity 100 :last-uid 2}
+             (get-in (entities/find checked) [:mailbox/folder-states "Receipts"]))))))
+
+(deftest a-folder-that-cant-be-checked-doesnt-stop-the-others
+  (with-context two-folder-context
+    (configure-ingestion!)
+    (let [checked (mail/check-mailbox
+                    (find-mailbox "Personal")
+                    {:client (client {:messages {"Receipts" (ex-info "Folder not found" {})
+                                                 "Labels/Receipts" [{:uid 12 :content (email "plain.eml")}]}
+                                      :marked (atom {})})
+                     :reader reader
+                     :key test-key})
+          retrieved (entities/find checked)]
+      (is (= 1 (count (ingestions)))
+          "The receipt in the other folder is read")
+      (is (= "Receipts: Folder not found" (:mailbox/error retrieved))
+          "The error is recorded, with its folder")
+      (is (= {"Receipts" {:uid-validity 99 :last-uid 4}
+              "Labels/Receipts" {:uid-validity 99 :last-uid 12}}
+             (:mailbox/folder-states retrieved))
+          "The folder that failed keeps its state"))))
+
 (deftest a-failed-check-is-recorded
   (with-context mailbox-context
     (let [checked (mail/check-mailbox (find-mailbox "Personal")
@@ -151,7 +235,7 @@
       (is (comparable? #:mailbox{:error "Authentication failed"}
                        (entities/find checked))
           "The error is recorded")
-      (is (nil? (:mailbox/last-uid (entities/find checked)))
+      (is (nil? (:mailbox/folder-states (entities/find checked)))
           "No message is recorded as seen"))))
 
 (deftest a-password-that-cant-be-decrypted-is-reported

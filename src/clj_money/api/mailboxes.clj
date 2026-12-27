@@ -44,6 +44,13 @@
              (crypto/encrypt password
                              (:mailbox-encryption-key (system/component req :services)))))))
 
+(defn- trimmed
+  [values]
+  (->> values
+       (map str/trim)
+       (remove str/blank?)
+       vec))
+
 (defn- extract-mailbox
   [{:keys [params] :as req}]
   (-> params
@@ -51,15 +58,11 @@
                     :mailbox/port
                     :mailbox/username
                     :mailbox/password
-                    :mailbox/folder
+                    :mailbox/folders
                     :mailbox/allowed-senders])
       (update-in-if [:mailbox/port] #(if (string? %) (parse-long %) %))
-      (update-in-if [:mailbox/allowed-senders]
-                    (fn [senders]
-                      (->> senders
-                           (map str/trim)
-                           (remove str/blank?)
-                           vec)))
+      (update-in-if [:mailbox/folders] trimmed)
+      (update-in-if [:mailbox/allowed-senders] trimmed)
       (encrypt-password req)))
 
 (defn- create
@@ -67,7 +70,7 @@
   (-> req
       extract-mailbox
       (assoc :mailbox/entity {:id entity-id})
-      (update-in [:mailbox/folder] #(or (not-empty %) "INBOX"))
+      (update-in [:mailbox/folders] #(or (not-empty %) ["INBOX"]))
       (authorize ::auth/create authenticated)
       entities/put
       ->response
@@ -81,21 +84,20 @@
           entities/find-by
           (authorize action authenticated)))
 
-(def ^:private location-keys
-  [:mailbox/host :mailbox/username :mailbox/folder])
+(def ^:private account-keys
+  [:mailbox/host :mailbox/username])
 
 (defn- merge-update
-  "Applies the update to the mailbox. When it points somewhere else, the
-  messages already seen are forgotten, so the next check reads the new
-  folder's unread messages."
+  "Applies the update to the mailbox. When it points at another account,
+  the messages already seen are forgotten, so the next check reads the
+  unread messages in its folders. (A folder no longer checked is forgotten
+  when the mailbox is saved.)"
   [mailbox changes]
   (let [updated (merge mailbox changes)]
-    (if (= (select-keys mailbox location-keys)
-           (select-keys updated location-keys))
+    (if (= (select-keys mailbox account-keys)
+           (select-keys updated account-keys))
       updated
-      (assoc updated
-             :mailbox/uid-validity nil
-             :mailbox/last-uid nil))))
+      (assoc updated :mailbox/folder-states nil))))
 
 (defn- update
   [req]

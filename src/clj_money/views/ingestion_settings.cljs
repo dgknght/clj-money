@@ -40,22 +40,31 @@
 
 (def ^:private new-mailbox
   #:mailbox{:port 993
-            :folder "INBOX"})
+            :folders ["INBOX"]})
+
+(def ^:private list-keys
+  [:mailbox/folders
+   :mailbox/allowed-senders])
 
 (defn- ->mailbox-draft
   [mailbox]
-  (-> (merge new-mailbox mailbox)
-      (update-in [:mailbox/allowed-senders] #(string/join "\n" %))))
+  (reduce (fn [m k]
+            (update-in m [k] #(string/join "\n" %)))
+          (merge new-mailbox mailbox)
+          list-keys))
 
 (defn- <-mailbox-draft
   [mailbox]
-  (update-in mailbox
-             [:mailbox/allowed-senders]
-             ; one sender per line
-             #(->> (string/split-lines (or % ""))
-                   (map string/trim)
-                   (remove string/blank?)
-                   vec)))
+  (reduce (fn [m k]
+            (update-in m
+                       [k]
+                       ; one per line
+                       #(->> (string/split-lines (or % ""))
+                             (map string/trim)
+                             (remove string/blank?)
+                             vec)))
+          mailbox
+          list-keys))
 
 (defn- load-mailbox
   [draft]
@@ -114,14 +123,20 @@
        :type :password
        :html {:auto-complete "new-password"
               :placeholder (when (:id mailbox) "Unchanged")}}]
-     [forms/text-field draft [:mailbox :mailbox/folder] {:caption "Folder"}]
+     [:div.mb-3
+      [:label.form-label {:for "mailbox-folders"} "Folders or Labels"]
+      [forms/textarea-elem draft [:mailbox :mailbox/folders]
+       {:html {:rows 2
+               :id "mailbox-folders"
+               :placeholder "Receipts\nLabels/Receipts"}}]
+      [:div.form-text "The folders checked for receipts, one per line. A label is checked by its folder's name, like Receipts in Gmail, or Labels/Receipts in Proton Mail Bridge."]]
      [:div.mb-3
       [:label.form-label {:for "mailbox-allowed-senders"} "Allowed Senders"]
       [forms/textarea-elem draft [:mailbox :mailbox/allowed-senders]
        {:html {:rows 3
                :id "mailbox-allowed-senders"
                :placeholder "receipts@store.com\n@example.com"}}]
-      [:div.form-text "Only messages from these addresses, or domains starting with @, one per line, are read. Leave it empty to read every message."]]
+      [:div.form-text "Optionally, read only the messages in those folders from these addresses, or domains starting with @, one per line. Leave it empty to read every message in them."]]
      (when (:id mailbox)
        [:button.btn.btn-sm.btn-outline-danger.mb-3
         {:type :button

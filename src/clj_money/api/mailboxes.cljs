@@ -8,7 +8,7 @@
    :mailbox/port
    :mailbox/username
    :mailbox/password
-   :mailbox/folder
+   :mailbox/folders
    :mailbox/allowed-senders])
 
 (defn select

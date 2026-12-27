@@ -26,7 +26,7 @@
             :port 993
             :username "receipts@example.com"
             :password "secret"
-            :folder "Receipts"
+            :folders ["Receipts" " " "Labels/Receipts "]
             :allowed-senders ["@kroger.example.com" " "]})
 
 (defn- stored-mailbox
@@ -53,16 +53,27 @@
       (is (comparable? #:mailbox{:host "imap.example.com"
                                  :port 993
                                  :username "receipts@example.com"
-                                 :folder "Receipts"
+                                 :folders ["Receipts" "Labels/Receipts"]
                                  :allowed-senders ["@kroger.example.com"]}
                        parsed-body)
-          "The response is the new mailbox, without blank senders")
+          "The response is the new mailbox, without blank folders or senders")
       (is (not (contains? parsed-body :mailbox/password))
           "The password isn't returned")
       (is (not= "secret" (:mailbox/password retrieved))
           "The password isn't stored in plain text")
       (is (= "secret" (crypto/decrypt (:mailbox/password retrieved) test-key))
           "The password is stored encrypted"))))
+
+(deftest a-mailbox-checks-the-inbox-by-default
+  (with-context
+    (-> (request :post (path :api
+                             :entities
+                             (:id (find-entity "Personal"))
+                             :mailboxes)
+                 :body (dissoc attributes :mailbox/folders)
+                 :user (find-user "john@doe.com"))
+        app)
+    (is (= ["INBOX"] (:mailbox/folders (stored-mailbox))))))
 
 (deftest a-user-cannot-create-a-mailbox-in-anothers-entity
   (with-context
@@ -75,9 +86,12 @@
         (assoc attributes
                :mailbox/entity "Personal"
                :mailbox/password (crypto/encrypt "secret" test-key)
+               :mailbox/folders ["Receipts" "Labels/Receipts"]
                :mailbox/allowed-senders ["@kroger.example.com"]
-               :mailbox/uid-validity 99
-               :mailbox/last-uid 42
+               :mailbox/folder-states {"Receipts" {:uid-validity 99
+                                                   :last-uid 42}
+                                       "Labels/Receipts" {:uid-validity 7
+                                                          :last-uid 3}}
                :mailbox/error "Authentication failed")))
 
 (defn- get-mailboxes
@@ -124,7 +138,10 @@
           retrieved (stored-mailbox)]
       (is (http-success? response))
       (is (comparable? #:mailbox{:allowed-senders ["receipts@store.example.com"]
-                                 :last-uid 42}
+                                 :folder-states {"Receipts" {:uid-validity 99
+                                                             :last-uid 42}
+                                                 "Labels/Receipts" {:uid-validity 7
+                                                                    :last-uid 3}}}
                        retrieved)
           "The changes are saved, and the messages seen are kept")
       (is (= "secret" (crypto/decrypt (:mailbox/password retrieved) test-key))
@@ -132,15 +149,24 @@
       (is (nil? (:mailbox/error retrieved))
           "The error is cleared, to be checked again"))))
 
-(deftest changing-the-folder-of-a-mailbox-forgets-the-messages-seen
+(deftest changing-the-folders-of-a-mailbox-forgets-the-messages-seen-in-the-removed-ones
   (with-context mailbox-context
-    (update-mailbox "john@doe.com" #:mailbox{:folder "Other"
+    (update-mailbox "john@doe.com" #:mailbox{:folders ["Receipts" "Other"]
                                              :password "changed"})
     (let [retrieved (stored-mailbox)]
-      (is (nil? (:mailbox/last-uid retrieved))
-          "The last message seen is forgotten")
+      (is (= ["Receipts" "Other"] (:mailbox/folders retrieved))
+          "The folders are saved")
+      (is (= {"Receipts" {:uid-validity 99
+                          :last-uid 42}}
+             (:mailbox/folder-states retrieved))
+          "The messages seen in a removed folder are forgotten")
       (is (= "changed" (crypto/decrypt (:mailbox/password retrieved) test-key))
           "The new password is saved"))))
+
+(deftest changing-the-account-of-a-mailbox-forgets-the-messages-seen
+  (with-context mailbox-context
+    (update-mailbox "john@doe.com" #:mailbox{:username "other@example.com"})
+    (is (nil? (:mailbox/folder-states (stored-mailbox))))))
 
 (deftest a-user-cannot-update-the-mailbox-of-anothers-entity
   (with-context mailbox-context

@@ -9,11 +9,14 @@
     :mail-poller {:enabled? true
                   :interval-minutes 5}
 
-  The first check of a mailbox reads its unread messages. After that, it
-  reads the messages that arrived since the last one it saw (by UID), read
-  or not. A message from a sender the mailbox doesn't allow is left as it
-  is. Each message it reads is marked read, and a message it has already
-  read (by Message-ID) isn't read again."
+  Each of the mailbox's folders is checked in turn (a label is checked by
+  naming its folder). The first check of a folder reads its unread
+  messages. After that, it reads the messages that arrived since the last
+  one it saw there (by UID), read or not. A message from a sender the
+  mailbox doesn't allow is left as it is. Each message it reads is marked
+  read, and a message it has already read (by Message-ID), e.g. one in two
+  label folders, or seen again after the folder's UIDVALIDITY changed,
+  isn't read again."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [integrant.core :as ig]
@@ -36,16 +39,16 @@
            jakarta.mail.Flags))
 
 (defprotocol MailClient
-  (fetch-messages [_ mailbox password]
+  (fetch-messages [_ mailbox folder state password]
     "Returns the folder's :uid-validity and its new :messages, each with its
-    :uid and :content (the message, as bytes): those after the mailbox's
-    :mailbox/last-uid or, on the first check or if the folder's
-    UIDVALIDITY has changed, the unread ones")
-  (mark-read [_ mailbox password uids]
-    "Marks the messages with the given UIDs read"))
+    :uid and :content (the message, as bytes): those after the state's
+    :last-uid or, on the first check or if the folder's UIDVALIDITY isn't
+    the state's :uid-validity, the unread ones")
+  (mark-read [_ mailbox folder password uids]
+    "Marks the messages in the folder with the given UIDs read"))
 
 (defn- with-folder
-  [{:mailbox/keys [host port username folder]} password mode f]
+  [{:mailbox/keys [host port username]} ^String folder password mode f]
   (let [session (Session/getInstance
                   (doto (Properties.)
                     (.put "mail.imaps.connectiontimeout" "30000")
@@ -53,7 +56,7 @@
         ^Store store (.getStore session "imaps")]
     (.connect store host (int port) username password)
     (try
-      (let [^Folder f* (.getFolder store ^String folder)]
+      (let [^Folder f* (.getFolder store folder)]
         (.open f* (int mode))
         (try
           (f f*)
@@ -69,7 +72,7 @@
     (.toByteArray out)))
 
 (defn- new-messages
-  [^Folder folder {:mailbox/keys [last-uid uid-validity]}]
+  [^Folder folder {:keys [last-uid uid-validity]}]
   (let [uid-folder ^UIDFolder folder]
     (if (and last-uid (= uid-validity (.getUIDValidity uid-folder)))
       ; a range ending in LASTUID always includes the last message, even
@@ -81,18 +84,18 @@
 (def imap-client
   "Reads the mailboxes with IMAP, over TLS (IMAPS)"
   (reify MailClient
-    (fetch-messages [_ mailbox password]
-      (with-folder mailbox password Folder/READ_ONLY
+    (fetch-messages [_ mailbox folder state password]
+      (with-folder mailbox folder password Folder/READ_ONLY
         (fn [^Folder folder]
           (let [uid-folder ^UIDFolder folder]
             {:uid-validity (.getUIDValidity uid-folder)
              :messages (mapv (fn [^Message message]
                                {:uid (.getUID uid-folder message)
                                 :content (->bytes message)})
-                             (new-messages folder mailbox))}))))
-    (mark-read [_ mailbox password uids]
+                             (new-messages folder state))}))))
+    (mark-read [_ mailbox folder password uids]
       (when (seq uids)
-        (with-folder mailbox password Folder/READ_WRITE
+        (with-folder mailbox folder password Folder/READ_WRITE
           (fn [^Folder folder]
             (let [uid-folder ^UIDFolder folder]
               (doseq [^Message message (.getMessagesByUID uid-folder
@@ -155,44 +158,89 @@
       :else (do (ingest mailbox content parsed reader)
                 :read))))
 
+(defn- check-folder
+  "Reads the receipts in the new messages of the folder and marks them read.
+  Returns the folder's new poll state."
+  [{:keys [mailbox folder state password]} {:keys [client reader]}]
+  (let [{:keys [uid-validity messages]} (fetch-messages client
+                                                        mailbox
+                                                        folder
+                                                        state
+                                                        password)
+        results (mapv (fn [{:keys [uid] :as message}]
+                        [uid (try
+                               (handle-message mailbox message reader)
+                               (catch Exception e
+                                 (log/errorf e "[mail] unable to read message %s in folder %s of mailbox %s"
+                                             uid
+                                             folder
+                                             (:id mailbox))
+                                 :failed))])
+                      messages)]
+    (mark-read client
+               mailbox
+               folder
+               password
+               (keep (fn [[uid result]]
+                       (when (#{:read :duplicate} result) uid))
+                     results))
+    (doseq [[result n] (frequencies (map second results))]
+      (otel/record messages-read n {"result" result}))
+    {:uid-validity uid-validity
+     ; a new UIDVALIDITY starts the count over
+     :last-uid (reduce max
+                       (or (when (= uid-validity (:uid-validity state))
+                             (:last-uid state))
+                           0)
+                       (map first results))}))
+
+(defn- error-message
+  [e]
+  (or (ex-message e)
+      (.getName (class e))))
+
 (defn check-mailbox
-  "Reads the receipts in the new messages of the mailbox, marks them read,
-  and records the check on the mailbox. A check that fails is recorded with
-  the error. Returns the updated mailbox."
-  [{:mailbox/keys [password] :as mailbox} {:keys [client reader key]}]
+  "Reads the receipts in the new messages in each of the mailbox's folders,
+  marks them read, and records the check on the mailbox. A check that fails
+  is recorded with the error: a folder that can't be checked doesn't stop
+  the others from being checked, and keeps its poll state. Returns the
+  updated mailbox."
+  [{:mailbox/keys [password folders folder-states] :as mailbox} {:keys [key] :as opts}]
   (try
     (let [password (crypto/decrypt password key)
-          {:keys [uid-validity messages]} (fetch-messages client mailbox password)
-          results (mapv (fn [{:keys [uid] :as message}]
-                          [uid (try
-                                 (handle-message mailbox message reader)
-                                 (catch Exception e
-                                   (log/errorf e "[mail] unable to read message %s from mailbox %s"
-                                               uid
-                                               (:id mailbox))
-                                   :failed))])
-                        messages)]
-      (mark-read client
-                 mailbox
-                 password
-                 (keep (fn [[uid result]]
-                         (when (#{:read :duplicate} result) uid))
-                       results))
-      (doseq [[result n] (frequencies (map second results))]
-        (otel/record messages-read n {"result" result}))
+          results (mapv (fn [folder]
+                          (let [state (get-in folder-states [folder])]
+                            (try
+                              [folder (check-folder {:mailbox mailbox
+                                                     :folder folder
+                                                     :state state
+                                                     :password password}
+                                                    opts)]
+                              (catch Exception e
+                                (log/errorf e "[mail] unable to check folder %s of mailbox %s"
+                                            folder
+                                            (:id mailbox))
+                                [folder
+                                 state
+                                 (cond->> (error-message e)
+                                   (next folders) (str folder ": "))]))))
+                        folders)]
       (entities/put (assoc mailbox
-                           :mailbox/uid-validity uid-validity
-                           :mailbox/last-uid (reduce max
-                                                     (or (:mailbox/last-uid mailbox) 0)
-                                                     (map first results))
+                           :mailbox/folder-states (->> results
+                                                       (keep (fn [[folder state]]
+                                                               (when state [folder state])))
+                                                       (into {})
+                                                       not-empty)
                            :mailbox/checked-at (t/instant)
-                           :mailbox/error nil)))
+                           :mailbox/error (some->> results
+                                                   (keep #(get % 2))
+                                                   seq
+                                                   (str/join "; ")))))
     (catch Exception e
       (log/errorf e "[mail] unable to check mailbox %s" (:id mailbox))
       (entities/put (assoc mailbox
                            :mailbox/checked-at (t/instant)
-                           :mailbox/error (or (ex-message e)
-                                              (.getName (class e))))))))
+                           :mailbox/error (error-message e))))))
 
 (defn check-mailboxes
   "Checks every mailbox for receipts (see check-mailbox)"

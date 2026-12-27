@@ -598,18 +598,27 @@ error. When the image's content isn't in image storage, it fails with
 - Mailboxes (issue #180): an entity's receipts can be emailed to a mailbox
   the app checks over IMAPS.
   - `mailbox` entity (one per entity, unique `entity_id`): host, port,
-    username, password, folder, allowed senders (edn), and the poll state
-    (`uid-validity`, `last-uid`, `checked-at`, `error`). The password is
+    username, password, folders (edn; a label is read by its folder, issue
+    #484), allowed senders (edn, an optional filter on top of the folders),
+    `folder-states` (edn map of folder name to `{:uid-validity :last-uid}`,
+    since UIDs only mean something within one folder), `checked-at` and
+    `error`. Saving drops the state of a folder no longer listed.
+    `after-read` turns a mailbox Datomic still holds from before #484
+    (`:mailbox/folder`, `uid-validity`, `last-uid`) into one with a list of
+    one folder and no poll state. The password is
     encrypted with `clj-money.crypto` (AES-GCM) using
     `:mailbox-encryption-key` from the config (in `services/config`);
     `api/mailboxes.clj` encrypts it on save (a blank one keeps the saved
     one) and never returns it. Only the entity's owner can manage it: no
-    grant type covers it. Changing the host, username or folder forgets
-    `last-uid`.
+    grant type covers it. Changing the host or username forgets every
+    folder's state.
   - `ingestion/mail.clj`: `MailClient` (`imap-client` in production, stubbed
-    in tests) and `check-mailbox`. The first check reads the folder's
-    unread messages; later ones read UIDs after `last-uid` (or unread ones
-    again if UIDVALIDITY changed). A message from a sender not allowed is
+    in tests; each call names the folder) and `check-mailbox`, which checks
+    each folder in turn. A folder's first check reads its unread messages;
+    later ones read UIDs after its `last-uid` (or unread ones again if its
+    UIDVALIDITY changed). A folder that fails keeps its state and doesn't
+    stop the others; the errors are joined into `error`, prefixed with the
+    folder when there's more than one. A message from a sender not allowed is
     left alone; a Message-ID already on a receipt-ingestion is only marked
     read; others are saved as a `message/rfc822` image and read through
     `ingestion/receipt_processing.clj` (`process`, shared with uploads), then

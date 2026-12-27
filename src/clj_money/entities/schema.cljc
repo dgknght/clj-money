@@ -338,14 +338,12 @@
                         :type :string}
                        {:id :password
                         :type :string}
-                       {:id :folder
+                       {:id :folders
                         :type :string}
                        {:id :allowed-senders
                         :type :string}
-                       {:id :uid-validity
-                        :type :integer}
-                       {:id :last-uid
-                        :type :integer}
+                       {:id :folder-states
+                        :type :string}
                        {:id :checked-at
                         :type :date-time}
                        {:id :error
