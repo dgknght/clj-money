@@ -309,20 +309,24 @@
     (vec x)
     (vector x)))
 
+(def ^:private reverse-refs
+  "The reverse refs that :select-also can name, keyed by the attribute
+  stowaway pulls them as. stowaway moves these into the entity's pull
+  instead of adding a column to :find."
+  {:transaction/_items :transaction-item/transaction})
+
 (defn- extract-entity
   [{:keys [select-also]}]
-  (let [attributes (->vector select-also)]
+  (let [pulled (set (vals reverse-refs))
+        attributes (remove pulled (->vector select-also))]
     (if (seq attributes)
       (fn [[m & others]]
-        (merge m
-               (->> others
-                    (zipmap attributes)
-                    (into {}))))
+        (merge m (zipmap attributes others)))
       first)))
 
 (defn- adjust-reverse-refs
   [m]
-  (rename-keys m {:transaction/_items :transaction-item/transaction}))
+  (rename-keys m reverse-refs))
 
 (defn- apply-limit
   [{:keys [limit]} vs]

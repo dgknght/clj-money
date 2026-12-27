@@ -5,6 +5,7 @@
             [clj-money.test-helpers :refer [dbtest]]
             [clj-money.test-context :refer [with-context
                                             find-entity
+                                            find-account
                                             basic-context]]
             [clj-money.entities.ref]
             [clj-money.db.ref]
@@ -37,3 +38,25 @@
                 (map (comp :account/name
                            :transaction-item/account))
                 set)))))
+
+; Regression test for #486: in Datomic, a reverse ref in :select-also is
+; pulled rather than found, so the attributes listed after it were paired
+; with the wrong values.
+(dbtest select-a-reverse-ref-before-other-attributes
+  (with-context context
+    (let [items (entities/select
+                  {:transaction-item/account (find-account "Checking")}
+                  :entity-type :transaction-item
+                  :select-also [:transaction-item/transaction
+                                :transaction/description
+                                :transaction/transaction-date]
+                  :sort [[:transaction-item/index :asc]])]
+      (is (seq-of-maps-like?
+            [{:transaction/description "Payment"
+              :transaction/transaction-date (t/local-date 2016 1 1)}
+             {:transaction/description "Kroger"
+              :transaction/transaction-date (t/local-date 2016 1 2)}]
+            items)
+          "The attributes after the reverse ref have their own values")
+      (is (every? (comp :id :transaction-item/transaction) items)
+          "The reverse ref is included"))))

@@ -109,9 +109,6 @@
                                            (t/plus (last dates)
                                                    (t/days fit-id-window-days))]}
            :entity-type :transaction-item
-           ; In Datomic, the reverse ref to the transaction has to come last:
-           ; it's pulled rather than found, and the attributes after it would be
-           ; paired with the wrong values (issue #486)
            :select-also [:transaction/description
                          :transaction/transaction-date
                          :transaction-item/transaction])
