@@ -82,6 +82,12 @@
   running figwheel (restarting figwheel within the same REPL isn't enough)
   and run `lein clean` so nothing compiled without the lib is reused (see
   `.claude/troubleshooting.md`)
+- The cljsjs externs can lag behind the library: `src/react-dom-externs.js`
+  adds the `ReactDOM` functions they leave out (e.g. `flushSync`, which
+  `reagent.dom.client` uses). Dev builds don't rename properties, so a
+  missing extern only breaks the advanced (`fig:prod`) build; after using a
+  new function from a cljsjs library, build with `lein fig:prod` and check
+  that its name survives in `resources/public/cljs-out/clj-money.js`
 
 ### Testing
 - Use `clojure.test` framework

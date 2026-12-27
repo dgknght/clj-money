@@ -7,4 +7,5 @@
                  :provides ["chartjs"]
                  :global-exports {chartjs cljMoneyChart}}]
  :externs ["otel-externs.js"
-           "chart-externs.js"]}
+           "chart-externs.js"
+           "react-dom-externs.js"]}
