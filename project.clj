@@ -283,7 +283,15 @@
                                    ; an in-memory OpenTelemetry SDK, so that tests can
                                    ; assert on the spans and metrics that are produced
                                    [io.opentelemetry/opentelemetry-sdk "1.69.1"]
-                                   [io.opentelemetry/opentelemetry-sdk-testing "1.69.1"]]
+                                   [io.opentelemetry/opentelemetry-sdk-testing "1.69.1"]
+                                   ; an in-memory IMAP server, to test the mail client
+                                   ; against (it uses angus-mail's Jakarta Mail)
+                                   [com.icegreen/greenmail "2.1.19" :exclusions [org.eclipse.angus/angus-mail
+                                                                                 org.eclipse.angus/angus-activation
+                                                                                 jakarta.mail/jakarta.mail-api
+                                                                                 jakarta.activation/jakarta.activation-api
+                                                                                 org.slf4j/slf4j-api
+                                                                                 junit/junit]]]
                     :resource-paths ^:replace ["env/test" "resources" "target"]
                     ; Reports progress to bin/parallel-test (a no-op unless
                     ; -Dtest.progress is set)

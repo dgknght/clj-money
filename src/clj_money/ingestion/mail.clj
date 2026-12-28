@@ -9,6 +9,10 @@
     :mail-poller {:enabled? true
                   :interval-minutes 5}
 
+  :session-properties adds Jakarta Mail session properties to the IMAPS
+  connections, e.g. mail.imaps.ssl.trust set to mail.example.com to trust
+  a server whose certificate isn't signed by a known authority.
+
   Each of the mailbox's folders is checked in turn (a label is checked by
   naming its folder). The first check of a folder reads its unread
   messages. After that, it reads the messages that arrived since the last
@@ -19,6 +23,7 @@
   isn't read again."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [clojure.pprint :refer [pprint]]
             [integrant.core :as ig]
             [java-time.api :as t]
             [clj-money.util :as util]
@@ -47,23 +52,34 @@
   (mark-read [_ mailbox folder password uids]
     "Marks the messages in the folder with the given UIDs read"))
 
-(defn- with-folder
-  [{:mailbox/keys [host port username]} ^String folder password mode f]
-  (let [session (Session/getInstance
-                  (doto (Properties.)
-                    (.put "mail.imaps.connectiontimeout" "30000")
-                    (.put "mail.imaps.timeout" "60000")))
-        ^Store store (.getStore session "imaps")]
-    (.connect store host (int port) username password)
-    (try
-      (let [^Folder f* (.getFolder store folder)]
-        (.open f* (int mode))
-        (try
-          (f f*)
-          (finally
-            (.close f* false))))
-      (finally
-        (.close store)))))
+(defmacro ^:private with-folder
+  [[folder-ref [session-properties
+                mailbox
+                ^String folder
+                password
+                mode]]
+   & body]
+  `(let [session# (Session/getInstance
+                    (doto (Properties.)
+                      (.put "mail.imaps.connectiontimeout" "30000")
+                      (.put "mail.imaps.timeout" "60000")
+                      (.putAll (or ~session-properties {}))))
+         ^Store store# (.getStore session# "imaps")
+         f# (fn* [~folder-ref] ~@body)]
+     (.connect store#
+               (:mailbox/host ~mailbox)
+               (int (:mailbox/port ~mailbox))
+               (:mailbox/username ~mailbox)
+               ~password)
+     (try
+       (let [^Folder folder# (.getFolder store# ~folder)]
+         (.open folder# (int ~mode))
+         (try
+           (f# folder#)
+           (finally
+             (.close folder# false))))
+       (finally
+         (.close store#)))))
 
 (defn- ->bytes
   [^Message message]
@@ -81,27 +97,27 @@
            (filter #(< last-uid (.getUID uid-folder %))))
       (.search folder (FlagTerm. (Flags. Flags$Flag/SEEN) false)))))
 
-(def imap-client
-  "Reads the mailboxes with IMAP, over TLS (IMAPS)"
+(defn imap-client
+  "Returns a client that reads the mailboxes with IMAP, over TLS (IMAPS),
+  adding the Jakarta Mail session properties to each connection"
+  [session-properties]
   (reify MailClient
     (fetch-messages [_ mailbox folder state password]
-      (with-folder mailbox folder password Folder/READ_ONLY
-        (fn [^Folder folder]
-          (let [uid-folder ^UIDFolder folder]
-            {:uid-validity (.getUIDValidity uid-folder)
-             :messages (mapv (fn [^Message message]
-                               {:uid (.getUID uid-folder message)
-                                :content (->bytes message)})
-                             (new-messages folder state))}))))
+      (with-folder [folder [session-properties mailbox folder password Folder/READ_ONLY]]
+        (let [uid-folder ^UIDFolder folder]
+          {:uid-validity (.getUIDValidity uid-folder)
+           :messages (mapv (fn [^Message message]
+                             {:uid (.getUID uid-folder message)
+                              :content (->bytes message)})
+                           (new-messages folder state))})))
     (mark-read [_ mailbox folder password uids]
       (when (seq uids)
-        (with-folder mailbox folder password Folder/READ_WRITE
-          (fn [^Folder folder]
-            (let [uid-folder ^UIDFolder folder]
-              (doseq [^Message message (.getMessagesByUID uid-folder
-                                                          (long-array uids))
-                      :when message]
-                (.setFlag message Flags$Flag/SEEN true)))))))))
+        (with-folder [folder [session-properties mailbox folder password Folder/READ_WRITE]]
+          (let [uid-folder ^UIDFolder folder]
+            (doseq [^Message message (.getMessagesByUID uid-folder
+                                                        (long-array uids))
+                    :when message]
+              (.setFlag message Flags$Flag/SEEN true))))))))
 
 (defn- allowed-sender?
   "Returns true if the mailbox allows messages from one of the senders: it
@@ -260,7 +276,7 @@
         (log/error e "[mail] unable to check the mailboxes")))))
 
 (defmethod ig/init-key ::ing/mail-poller
-  [_ {:keys [enabled? interval-minutes services]
+  [_ {:keys [enabled? interval-minutes session-properties services]
        :or {interval-minutes 5}
        :as config}]
   (when enabled?
@@ -268,7 +284,7 @@
     (doto (Executors/newSingleThreadScheduledExecutor)
       (.scheduleWithFixedDelay ^Runnable #(check-in-system
                                             (assoc config
-                                                   :client imap-client
+                                                   :client (imap-client session-properties)
                                                    :key (:mailbox-encryption-key services)))
                                1
                                (long (* 60 interval-minutes))

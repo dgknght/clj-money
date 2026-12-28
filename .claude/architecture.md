@@ -613,7 +613,7 @@ error. When the image's content isn't in image storage, it fails with
     grant type covers it. Changing the host or username forgets every
     folder's state.
   - `ingestion/mail.clj`: `MailClient` (`imap-client` in production, stubbed
-    in tests; each call names the folder) and `check-mailbox`, which checks
+    in `mail_test.clj`; each call names the folder) and `check-mailbox`, which checks
     each folder in turn. A folder's first check reads its unread messages;
     later ones read UIDs after its `last-uid` (or unread ones again if its
     UIDVALIDITY changed). A folder that fails keeps its state and doesn't
@@ -624,9 +624,13 @@ error. When the image's content isn't in image storage, it fails with
     `ingestion/receipt_processing.clj` (`process`, shared with uploads), then
     marked read. `receipt-ingestion/message-id` is unique per entity in SQL.
   - `::ing/mail-poller` component: a scheduled executor, off unless
-    `:mail-poller {:enabled? true :interval-minutes n}` is configured. It
-    binds the storage, publisher and image storage itself, as it runs
-    outside a request.
+    `:mail-poller {:enabled? true :interval-minutes n}` is configured
+    (`:session-properties` adds Jakarta Mail session properties to the
+    IMAPS connections). It binds the storage, publisher and image storage
+    itself, as it runs outside a request.
+  - `mail_imap_test.clj` runs `imap-client` against an in-memory GreenMail
+    IMAPS server (a test-profile dependency), trusting its self-signed
+    certificate through the session properties.
   - `views/ingestion_settings.cljs` has the Mailbox section of the receipt
     settings drawer (`api/mailboxes.cljs`), with the last check's time or
     error
