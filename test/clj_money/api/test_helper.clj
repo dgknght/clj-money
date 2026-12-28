@@ -8,6 +8,7 @@
             [muuntaja.core :as muuntaja]
             [dgknght.app-lib.web :refer [format-decimal]]
             [clj-money.config :refer [env]]
+            [clj-money.core :refer [edn-readers]]
             [clj-money.services :as services]
             [clj-money.web.auth :as auth])
   (:import [java.io File ByteArrayOutputStream]
@@ -66,6 +67,16 @@
 (def expect-content?
   (complement no-content?))
 
+(def muunstance
+  (muuntaja/create
+    (-> muuntaja/default-options
+        (assoc-in [:formats "application/json" :encoder-opts]
+                  {:encoders {clj_money.entities.CompositeID
+                              (fn [x ^JsonGenerator gen]
+                                (.writeString gen (str x)))}})
+        (assoc-in [:formats "application/edn" :decoder-opts]
+                  {:readers edn-readers}))))
+
 (defn parse-body
   [{:keys [body] :as res}]
   (if (expect-content? res)
@@ -74,20 +85,12 @@
                                   (string/split #";")
                                   first)]
       (assoc res :parsed-body (try
-                                (muuntaja/decode content-type body)
+                                (muuntaja/decode muunstance content-type body)
                                 (catch Exception e
                                   {:error (ex-message e)
                                    :body body})))
       res)
     res))
-
-(def muunstance
-  (muuntaja/create
-    (assoc-in muuntaja/default-options
-              [:formats "application/json" :encoder-opts]
-              {:encoders {clj_money.entities.CompositeID
-                          (fn [x ^JsonGenerator gen]
-                            (.writeString gen (str x)))}})))
 
 (defn request
   [method path & {:keys [accept content-type body user]

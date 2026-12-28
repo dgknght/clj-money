@@ -69,7 +69,7 @@
                  [clojure.java-time "1.4.3"]
                  [org.apache.pdfbox/pdfbox "3.0.8" :exclusions [commons-io
                                                             commons-logging]]
-                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.2.9" :exclusions [org.apache.pdfbox/pdfbox
+                 [io.github.openhtmltopdf/openhtmltopdf-pdfbox "1.5.7" :exclusions [org.apache.pdfbox/pdfbox
                                                                        commons-logging]]
                  [org.apache.commons/commons-fileupload2-javax "2.0.0-M5" :exclusions [commons-io]]
                  [ring "1.15.6" :exclusions [commons-codec
@@ -88,7 +88,7 @@
                                                       com.cognitect/transit-clj
                                                       prismatic/schema
                                                       com.fasterxml.jackson.core/jackson-core]]
-                 [metosin/muuntaja "0.6.12" :exclusions [com.fasterxml.jackson.core/jackson-annotations
+                 [metosin/muuntaja "0.7.0" :exclusions [com.fasterxml.jackson.core/jackson-annotations
                                                          com.fasterxml.jackson.core/jackson-databind
                                                          com.fasterxml.jackson.core/jackson-core]]
                  [com.cognitect/transit-clj "1.2.372"]
@@ -154,7 +154,7 @@
                  [ring-oauth2 "0.3.1" :exclusions [commons-codec]]
                  [camel-snake-kebab "0.4.3"]
                  [com.github.dgknght/app-lib
-                  "0.4.1"
+                  "0.5.2"
                   :exclusions
                   [stowaway
                    com.cognitect/transit-java
@@ -195,7 +195,7 @@
                    lein-doo]]
                  [lambdaisland/uri "1.19.155"]
                  [com.taoensso/carmine "3.8.1" :exclusions [org.clojure/tools.reader commons-codec]]
-                 [stowaway "0.2.18" :exclusions [com.github.seancorfield/honeysql org.clojure/spec.alpha org.clojure/clojure potemkin org.clojure/core.specs.alpha org.clojure/tools.logging org.clojure/clojurescript]]
+                 [stowaway "0.2.19" :exclusions [com.github.seancorfield/honeysql org.clojure/spec.alpha org.clojure/clojure potemkin org.clojure/core.specs.alpha org.clojure/tools.logging org.clojure/clojurescript]]
                  [io.opentelemetry/opentelemetry-api "1.69.1"]
                  [org.clojure/data.csv "1.1.1"]
                  [org.clj-commons/hickory "0.7.8"]

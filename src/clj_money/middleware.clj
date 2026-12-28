@@ -9,6 +9,7 @@
                                          wrap-format-response]]
             [muuntaja.core :as muuntaja]
             [muuntaja.format.core :as fmt-core]
+            [clj-money.core :refer [edn-readers]]
             [clj-money.dates :refer [serialize-local-date
                                      serialize-local-date-time]]
             [dgknght.app-lib.api :as api]
@@ -227,6 +228,8 @@
   (-> muuntaja/default-options
       (assoc :default-format "application/edn")
       (assoc-in [:formats "application/edn" :encoder] [edn-encoder])
+      ; muuntaja only reads #inst and #uuid unless given readers
+      (assoc-in [:formats "application/edn" :decoder-opts] {:readers edn-readers})
       (assoc-in [:formats "application/json" :encoder-opts]
                 {:encoders {clj_money.entities.CompositeID
                             (fn [x ^JsonGenerator gen]
