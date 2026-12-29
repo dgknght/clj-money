@@ -75,21 +75,30 @@
          (map #(dates/periodic-seq % (t/weeks period-count))) ; each start date generates a sequence
          (apply interleave)))) ; interleaving the sequences creates on sequence in chronological order
 
+(defn- transaction-dates-through
+  "Returns the unrealized dates in the transaction date sequence that are on or
+  before the specified date, and on or before the end date, if there is one"
+  [{:scheduled-transaction/keys [last-occurrence end-date] :as sched-trx} through]
+  (let [lower-bound (or last-occurrence
+                        (t/local-date 1900 1 1))
+        upper-bound (->> [end-date through]
+                         (filter identity)
+                         (sort t/before?)
+                         first)]
+    (->> (date-seq sched-trx)
+         (take-while #(not (t/after? % upper-bound)))
+         (filter #(t/after? % lower-bound)))))
+
+(defn- days-from-today
+  [days]
+  (t/plus (dates/today) (t/days days)))
+
 (defn next-transaction-dates
   "Returns dates in the transaction date sequence for the next x number of days (default 7)"
   ([sched-trx]
    (next-transaction-dates sched-trx 7))
-  ([{:scheduled-transaction/keys [last-occurrence end-date] :as sched-trx} days-out]
-   (let [lower-bound (or last-occurrence
-                         (t/local-date 1900 1 1))
-         upper-bound (->> [end-date
-                           (t/plus (dates/today) (t/days days-out))]
-                          (filter identity)
-                          (sort t/before?)
-                          first)]
-     (->> (date-seq sched-trx)
-          (take-while #(not (t/after? % upper-bound)))
-          (filter #(t/after? % lower-bound))))))
+  ([sched-trx days-out]
+   (transaction-dates-through sched-trx (days-from-today days-out))))
 
 (defn next-transaction-date
   "Returns the next time the scheduled transaction would be created"
@@ -124,13 +133,14 @@
 
 (defn realize
   "Creates new transactions based on the scheduled transaction,
-  if the date of the new transactions would be within one week
-  of the current date"
-  [sched-trx]
+  if the date of the new transactions would be on or before the
+  through date, which defaults to one week from the current date"
+  [sched-trx & {:keys [through]}]
   {:pre [(every? #(get-in % [:scheduled-transaction-item/account
                              :account/type])
                  (:scheduled-transaction/items sched-trx))]}
-  (when-let [created (->> (next-transaction-dates sched-trx)
+  (when-let [created (->> (transaction-dates-through sched-trx
+                                                     (or through (days-from-today 7)))
                           (map (->transaction sched-trx))
                           seq)]
     (cons (assoc sched-trx

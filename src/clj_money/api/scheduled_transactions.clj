@@ -146,11 +146,22 @@
   [trx]
   (first (mass-realize-accounts [trx])))
 
+(defn- wrap-through
+  "Parses the optional through param, rejecting the request if it is present
+  but is not a valid date, instead of falling back to the default"
+  [handler]
+  (fn [{:as req :keys [params]}]
+    (if (contains? params :through)
+      (if-let [through (dates/parse-local-date (:through params))]
+        (handler (assoc-in req [:params :through] through))
+        api/bad-request)
+      (handler req))))
+
 (defn- realize
-  [req]
+  [{:as req {:keys [through]} :params}]
   (or (some-> (find-and-authorize req ::sched-trans-auth/realize)
               realize-accounts
-              sched-trans/realize
+              (sched-trans/realize :through through)
               put-many
               (->> (filter (util/entity-type? :transaction))
                    (sort-by :transaction/transaction-date t/before?))
@@ -164,22 +175,28 @@
           (entities/find-by :entity-type :entity)))
 
 (defn- enabled
-  [req]
+  "Returns the enabled scheduled transactions that are active today or, given a
+  through date, those that start on or before it. The latter includes any that
+  have already ended, as they may have unrealized occurrences from before the
+  end date."
+  [req & {:keys [through]}]
   (when-let [entity (fetch-entity req)]
     (entities/select
-      #:scheduled-transaction{:entity (util/->entity-ref entity)
-                              :enabled true
-                              :start-date [:<= (t/local-date)]
-                              :end-date [:>= (t/local-date)]}
+      (merge #:scheduled-transaction{:entity (util/->entity-ref entity)
+                                     :enabled true}
+             (if through
+               #:scheduled-transaction{:start-date [:<= through]}
+               #:scheduled-transaction{:start-date [:<= (t/local-date)]
+                                       :end-date [:>= (t/local-date)]}))
       (select-options))))
 
 (defn- mass-realize
-  [{:as req :keys [authenticated]}]
-  (if-let [ready (enabled req)]
+  [{:as req :keys [authenticated] {:keys [through]} :params}]
+  (if-let [ready (enabled req :through through)]
     (->> ready
          (filter (allow? ::sched-trans-auth/realize authenticated))
          mass-realize-accounts
-         (mapcat sched-trans/realize)
+         (mapcat #(sched-trans/realize % :through through))
          put-many
          (filter (util/entity-type? :transaction))
          (sort-by :transaction/transaction-date t/before?)
@@ -212,8 +229,10 @@
     ["" {:get {:handler index}
          :post {:handler create}}]
     ["/count" {:get {:handler count-records}}]
-    ["/realize" {:post {:handler mass-realize}}]]
+    ["/realize" {:post {:handler mass-realize
+                         :middleware [wrap-through]}}]]
    ["scheduled-transactions/:id"
     ["" {:patch {:handler update}
          :delete {:handler delete}}]
-    ["/realize" {:post {:handler realize}}]]])
+    ["/realize" {:post {:handler realize
+                         :middleware [wrap-through]}}]]])

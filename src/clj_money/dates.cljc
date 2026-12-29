@@ -446,6 +446,20 @@
     (unserialize-local-date d)
     d))
 
+(defn parse-local-date
+  "Returns the value as a local date, or nil if it is neither a local date nor
+  a string containing a valid date in the format yyyy-MM-dd"
+  [value]
+  (cond
+    (local-date? value) value
+    (string? value) (try
+                      (let [parsed (unserialize-local-date value)]
+                        ; the parsers accept some strings in other formats
+                        (when (= value (serialize-local-date parsed))
+                          parsed))
+                      (catch #?(:clj Exception :cljs :default) _
+                        nil))))
+
 (defn serialize-local-date-time
   [local-date-time]
   #?(:clj (t/format (t/formatter "yyyy-MM-dd'T'hh:mm:ss") local-date-time)

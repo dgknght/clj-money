@@ -481,6 +481,101 @@
     (assert-blocked-mass-realization
       (realize-all-trans "jane@doe.com"))))
 
+; Realizes one scheduled transaction, or all of them if no description is given,
+; with the specified JSON body, on 2016-02-02
+(defn- realize-with-body
+  [body & {:keys [description]}]
+  (let [url (if description
+              (path :api
+                    :scheduled-transactions
+                    (:id (find-scheduled-transaction description))
+                    :realize)
+              (path :api
+                    :entities
+                    (:id (find-entity "Personal"))
+                    :scheduled-transactions
+                    :realize))]
+    (with-fixed-time "2016-02-02T00:00:00Z"
+      (-> (request :post url
+                   :content-type "application/json"
+                   :body body
+                   :user (find-user "john@doe.com"))
+          app
+          parse-body))))
+
+(defn- realized
+  []
+  (->> (entities/select {:transaction/entity (find-entity "Personal")})
+       (map (juxt :transaction/description :transaction/transaction-date))
+       set))
+
+(deftest a-user-can-realize-a-scheduled-transaction-through-a-date
+  (with-context update-context
+    (is (http-created? (realize-with-body {:through "2016-03-01"}
+                                          :description "Paycheck")))
+    (is (= #{["Paycheck" (t/local-date 2016 2 1)]
+             ["Paycheck" (t/local-date 2016 3 1)]}
+           (realized))
+        "Occurrences on or before the through date are created")
+    (is (comparable? #:scheduled-transaction{:last-occurrence (t/local-date 2016 3 1)}
+                     (entities/find (find-scheduled-transaction "Paycheck"))))))
+
+(def ^:private weekly-items
+  [#:scheduled-transaction-item{:action :debit
+                                :account "Groceries"
+                                :quantity 100M}
+   #:scheduled-transaction-item{:action :credit
+                                :account "Checking"
+                                :quantity 100M}])
+
+(def ^:private through-context
+  (conj mass-realize-context
+        #:scheduled-transaction{:entity "Personal"
+                                :description "Starts later"
+                                :period [1 :week]
+                                :start-date (t/local-date 2016 2 8)
+                                :enabled true
+                                :date-spec {:days #{:wednesday}}
+                                :items weekly-items}
+        #:scheduled-transaction{:entity "Personal"
+                                :description "Recently ended"
+                                :period [1 :week]
+                                :last-occurrence (t/local-date 2016 1 20)
+                                :start-date (t/local-date 2015 1 1)
+                                :end-date (t/local-date 2016 1 31)
+                                :enabled true
+                                :date-spec {:days #{:wednesday}}
+                                :items weekly-items}))
+
+(deftest a-user-can-realize-all-scheduled-transactions-through-today
+  (with-context through-context
+    (is (http-created? (realize-with-body {:through "2016-02-02"})))
+    (is (= #{["Groceries" (t/local-date 2016 1 31)]
+             ["Paycheck" (t/local-date 2016 2 1)]
+             ["Recently ended" (t/local-date 2016 1 27)]}
+           (realized))
+        "Later occurrences are omitted and those missed before an end date are included")))
+
+(deftest a-user-can-realize-all-scheduled-transactions-through-a-future-date
+  (with-context through-context
+    (is (http-created? (realize-with-body {:through "2016-02-10"})))
+    (is (= #{["Groceries" (t/local-date 2016 1 31)]
+             ["Groceries" (t/local-date 2016 2 7)]
+             ["Paycheck" (t/local-date 2016 2 1)]
+             ["Recently ended" (t/local-date 2016 1 27)]
+             ["Starts later" (t/local-date 2016 2 10)]}
+           (realized))
+        "Schedules that start on or before the through date are included")))
+
+(deftest scheduled-transactions-are-not-realized-through-an-invalid-date
+  (with-context mass-realize-context
+    (doseq [through ["tomorrow" "2016-02-30" "" 20160202 nil]
+            description [nil "Paycheck"]]
+      (testing (str (pr-str through) " for " (or description "all"))
+        (is (http-bad-request? (realize-with-body {:through through}
+                                                  :description description)))))
+    (is (empty? (realized)) "No transactions are created")))
+
 ; Extends mass-realize-context with a transaction whose next occurrence
 ; is more than 7 days away at the fixed test time, so it is active but
 ; not pending.

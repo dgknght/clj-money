@@ -221,3 +221,32 @@
                                                             :account/type :income}
                                                   :quantity 1000M}]})]
       (is (seq-of-maps-like? expected actual)))))
+
+(deftest realize-a-scheduled-transaction-through-a-date
+  (let [sched-trx {:id 101
+                   :scheduled-transaction/start-date (t/local-date 2016 1 1)
+                   :scheduled-transaction/date-spec {:day 1}
+                   :scheduled-transaction/period [1 :month]
+                   :scheduled-transaction/items []}
+        realized-dates (fn [sched-trx through]
+                         (with-fixed-time "2016-01-30T00:00:00Z"
+                           (->> (st/realize sched-trx :through through)
+                                rest
+                                (mapv :transaction/transaction-date))))]
+    (testing "the through date is inclusive"
+      (is (= [(t/local-date 2016 1 1)
+              (t/local-date 2016 2 1)
+              (t/local-date 2016 3 1)]
+             (realized-dates sched-trx (t/local-date 2016 3 1)))))
+    (testing "a through date nearer than the default excludes later occurrences"
+      (is (= [(t/local-date 2016 1 1)]
+             (realized-dates sched-trx (t/local-date 2016 1 31)))))
+    (testing "the end date still applies"
+      (is (= [(t/local-date 2016 1 1)
+              (t/local-date 2016 2 1)]
+             (realized-dates (assoc sched-trx
+                                    :scheduled-transaction/end-date
+                                    (t/local-date 2016 2 15))
+                             (t/local-date 2016 3 1)))))
+    (testing "nothing is due"
+      (is (empty? (realized-dates sched-trx (t/local-date 2015 12 31)))))))

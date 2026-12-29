@@ -321,6 +321,24 @@
   (is (dates/equal? (t/local-date 2000 1 1)
                     (dates/unserialize-local-date "2000-01-01"))))
 
+(deftest parse-a-local-date
+  (testing "valid dates"
+    (is (dates/equal? (t/local-date 2016 2 29)
+                      (dates/parse-local-date "2016-02-29")))
+    (is (dates/equal? (t/local-date 2016 2 29)
+                      (dates/parse-local-date (t/local-date 2016 2 29)))
+        "A local date is returned as it is"))
+  (testing "invalid dates"
+    (are [value] (nil? (dates/parse-local-date value))
+         nil
+         ""
+         "tomorrow"
+         "2015-02-29"
+         "2016-2-9"
+         "2016-02-29T00:00:00Z"
+         "2016-02-29+01:00"
+         20160229)))
+
 (deftest serialize-a-local-date-time
   (is (= "2000-01-01T12:34:56"
          (dates/serialize-local-date-time (t/local-date-time 2000 1 1 12 34 56)))))
