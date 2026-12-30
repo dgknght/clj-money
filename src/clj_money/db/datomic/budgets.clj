@@ -2,7 +2,8 @@
   (:require [dgknght.app-lib.core :refer [update-in-if]]
             [clj-money.entities :as entities]
             [clj-money.db :as db]
-            [clj-money.db.datomic :as datomic]))
+            [clj-money.db.datomic :as datomic]
+            [clj-money.db.datomic.budget-items :refer [spec-retractions]]))
 
 (defmethod datomic/before-save :budget
   [budget]
@@ -21,9 +22,10 @@
                       [:db/retract (:id budget) :budget/items (:id item)]]))))))
 
 (defmethod datomic/deconstruct :budget
-  [budget]
+  [{:as budget :budget/keys [items]}]
   (cons budget
-        (removals budget)))
+        (concat (removals budget)
+                (mapcat spec-retractions items))))
 
 (defmethod datomic/after-read :budget
   [budget]

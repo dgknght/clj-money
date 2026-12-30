@@ -116,6 +116,70 @@
                                                [0 :budget-item/spec]
                                                {:average 100M})}))))
 
+(def ^:private weekly-spec
+  {:start-date (t/local-date 2016 1 2)
+   :amount 100M
+   :week-count 2})
+
+(defn- find-item []
+  (-> (find-budget "2016") entities/find :budget/items first))
+
+(defn- put-spec-by-budget
+  [spec & {:keys [budget]}]
+  (entities/put (assoc-in (or budget
+                              (entities/find (find-budget "2016")))
+                          [:budget/items 0 :budget-item/spec]
+                          spec)))
+
+(defn- put-spec-by-item
+  [spec]
+  (entities/put (assoc (entities/find-by {:id (:id (find-item))}
+                                         :entity-type :budget-item)
+                       :budget-item/spec spec)))
+
+(dbtest replace-a-spec-with-another-type-by-saving-the-budget
+  (with-context existing-context
+    (put-spec-by-budget weekly-spec)
+    (is (= weekly-spec (:budget-item/spec (find-item))))
+    (put-spec-by-budget {:average 100M})
+    (is (= {:average 100M} (:budget-item/spec (find-item))))))
+
+(dbtest replace-a-spec-with-another-type-by-saving-the-item
+  (with-context existing-context
+    (put-spec-by-item weekly-spec)
+    (is (= weekly-spec (:budget-item/spec (find-item))))
+    (put-spec-by-item {:average 100M})
+    (is (= {:average 100M} (:budget-item/spec (find-item))))))
+
+(dbtest remove-a-spec-by-saving-the-budget
+  (with-context existing-context
+    (put-spec-by-budget nil)
+    (is (nil? (:budget-item/spec (find-item))))))
+
+(dbtest remove-a-spec-by-saving-a-selected-budget
+  (with-context existing-context
+    (put-spec-by-budget nil
+                        :budget (entities/find-by {:budget/name "2016"}
+                                                  :include #{:budget/items}))
+    (is (nil? (:budget-item/spec (find-item))))))
+
+(dbtest keep-an-unchanged-spec-when-saving-the-budget
+  (with-context existing-context
+    (entities/put (assoc (entities/find (find-budget "2016"))
+                         :budget/name "renamed"))
+    (is (= {:total 1000M}
+           (->> {:budget/name "renamed"}
+                entities/find-by
+                entities/find
+                :budget/items
+                first
+                :budget-item/spec)))))
+
+(dbtest remove-a-spec-by-saving-the-item
+  (with-context existing-context
+    (put-spec-by-item nil)
+    (is (nil? (:budget-item/spec (find-item))))))
+
 (dbtest remove-an-item
   (with-context existing-context
     (let [budget (find-budget "2016")
