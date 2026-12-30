@@ -146,6 +146,30 @@
                                   :_type "budget-item"})
         :expected-response {:periods [110 111 112]}))))
 
+(def ^:private weekly-spec
+  {:start-date (t/local-date 2016 1 1)
+   :amount 100M
+   :week-count 2})
+
+(def ^:private spec-ctx
+  (assoc-in update-ctx
+            [(dec (count update-ctx)) :budget/items 0 :budget-item/spec]
+            {:average 100M}))
+
+(deftest a-user-can-change-a-budget-item-to-a-weekly-amount
+  (with-context spec-ctx
+    (let [[res {:keys [budget-item]}]
+          (update-budget-item "john@doe.com"
+                              :body #:budget-item{:periods [300M 200M 200M]
+                                                  :spec weekly-spec})]
+      (is (http-success? res))
+      (is (= weekly-spec
+             (get-in res [:parsed-body :budget-item/spec]))
+          "The weekly specification is returned")
+      (is (= weekly-spec
+             (:budget-item/spec (entities/find budget-item)))
+          "The weekly specification replaces the existing one"))))
+
 (deftest a-user-cannot-update-an-item-to-a-budget-in-anothers-entity
   (with-context update-ctx
     (assert-not-found-update (update-budget-item "jane@doe.com"))))

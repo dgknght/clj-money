@@ -4,6 +4,7 @@
             #?(:clj [java-time.api :as t]
                :cljs [cljs-time.core :as t])
             [clojure.core.async :as a]
+            [clojure.spec.alpha :as s]
             [dgknght.app-lib.core :refer [index-by]]
             [dgknght.app-lib.test-assertions]
             [clj-money.decimal :refer [d]]
@@ -333,7 +334,7 @@
             (d 200)
             (d 200)
             (d 200)
-            (d 200)]
+            (d 300)]
    :historical [(d 101)
                 (d 102)
                 (d 103)
@@ -390,8 +391,8 @@
                                    #:budget-item{:spec {:start-date (t/local-date 2025 1 1)
                                                         :week-count 2
                                                         :amount (d 100)}}
-                                   #:budget{:period [4 :month]
-                                            :end-date (t/local-date 2025 12 31)})
+                                   #:budget{:period [12 :month]
+                                            :start-date (t/local-date 2025 1 1)})
                                  (a/timeout 1000)])))
              "A weekly amount is calculated based on occurrences in each month of the specified year")
          (done)))))
@@ -428,8 +429,8 @@
                                 #:budget-item{:spec {:start-date (t/local-date 2025 1 1)
                                                      :week-count 2
                                                      :amount 100M}}
-                                #:budget{:period [4 :month]
-                                         :end-date (t/local-date 2025 12 31)})
+                                #:budget{:period [12 :month]
+                                         :start-date (t/local-date 2025 1 1)})
                               (a/timeout 1000)])))
          "A weekly amount is calculated based on occurrences in each month of the specified year")
      (is (= (:historical expected-periods)
@@ -440,3 +441,89 @@
                                 :fetch-item-summaries fetch-item-summaries)
                               (a/timeout 1000)])))
          "Historical amounts are calculated from queried data")))
+
+(def ^:private weekly-cases
+  [{:description "the sequence starts after the budget starts"
+    :spec {:start-date (t/local-date 2025 3 5)
+           :week-count 2
+           :amount (d 100)}
+    :budget #:budget{:period [4 :month]
+                     :start-date (t/local-date 2025 1 1)}
+    :expected [(d 0) (d 0) (d 200) (d 300)]}
+   {:description "the sequence starts before the budget starts"
+    :spec {:start-date (t/local-date 2024 12 4)
+           :week-count 2
+           :amount (d 100)}
+    :budget #:budget{:period [3 :month]
+                     :start-date (t/local-date 2025 1 1)}
+    :expected [(d 300) (d 200) (d 200)]}
+   {:description "some months have no occurrence"
+    :spec {:start-date (t/local-date 2025 1 1)
+           :week-count 8
+           :amount (d 100)}
+    :budget #:budget{:period [4 :month]
+                     :start-date (t/local-date 2025 1 1)}
+    :expected [(d 100) (d 100) (d 0) (d 100)]}
+   {:description "an occurrence falls on the last day of the budget"
+    :spec {:start-date (t/local-date 2025 1 3)
+           :week-count 4
+           :amount (d 100)}
+    :budget #:budget{:period [1 :month]
+                     :start-date (t/local-date 2025 1 1)}
+    :expected [(d 200)]}
+   {:description "the budget spans calendar years"
+    :spec {:start-date (t/local-date 2025 11 5)
+           :week-count 2
+           :amount (d 100)}
+    :budget #:budget{:period [3 :month]
+                     :start-date (t/local-date 2025 11 1)}
+    :expected [(d 200) (d 300) (d 200)]}])
+
+#?(:cljs
+   (deftest align-weekly-amounts-with-budget-periods
+     (async
+       done
+       (a/go
+         (doseq [{:keys [description spec budget expected]} weekly-cases]
+           (is (= expected
+                  (first (a/alts! [(budgets/calc-periods {:budget-item/spec spec}
+                                                         budget)
+                                   (a/timeout 1000)])))
+               description))
+         (done))))
+   :clj
+   (deftest align-weekly-amounts-with-budget-periods
+     (doseq [{:keys [description spec budget expected]} weekly-cases]
+       (is (= expected
+              (first (a/alts!! [(budgets/calc-periods {:budget-item/spec spec}
+                                                      budget)
+                                (a/timeout 1000)])))
+           description))))
+
+(deftest a-weekly-spec-requires-a-positive-week-count
+  (let [spec {:start-date (t/local-date 2025 1 1)
+              :amount (d 100)}]
+    (is (s/valid? ::budgets/item-spec (assoc spec :week-count 1)))
+    (is (not (s/valid? ::budgets/item-spec (assoc spec :week-count 0))))
+    (is (not (s/valid? ::budgets/item-spec (assoc spec :week-count -1))))))
+
+(deftest limit-a-spec-to-an-entry-mode
+  (let [spec {:total (d 1200)
+              :average (d 100)
+              :amount (d 50)
+              :start-date (t/local-date 2025 1 1)
+              :week-count 2
+              :round-to 0}]
+    (is (= {:total (d 1200)}
+           (budgets/limit-spec spec :per-total)))
+    (is (= {:average (d 100)}
+           (budgets/limit-spec spec :per-average)))
+    (is (= {:amount (d 50)
+            :start-date (t/local-date 2025 1 1)
+            :week-count 2}
+           (budgets/limit-spec spec :per-week)))
+    (is (= {:start-date (t/local-date 2025 1 1)
+            :round-to 0}
+           (budgets/limit-spec spec :historical)))
+    (is (nil? (budgets/limit-spec spec :per-period))
+        "Values entered by period have no spec")))

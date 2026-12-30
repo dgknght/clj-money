@@ -35,7 +35,7 @@
 (s/def ::total d/decimal?)
 (s/def ::average d/decimal?)
 (s/def ::amount d/decimal?)
-(s/def ::week-count integer?)
+(s/def ::week-count pos-int?)
 (s/def ::start-date dates/local-date?)
 (s/def ::round-to integer?)
 (s/def ::item-spec (s/or :per-total (s/keys :req-un [::total])
@@ -45,6 +45,20 @@
                                                     ::week-count])
                          :historical (s/keys :req-un [::start-date
                                                       ::round-to])))
+
+(def ^:private spec-keys
+  {:per-total [:total]
+   :per-average [:average]
+   :per-week [:start-date :amount :week-count]
+   :historical [:start-date :round-to]})
+
+(defn limit-spec
+  "Removes from a budget item spec anything that doesn't belong to the
+  specified entry mode, e.g. a total that was entered before switching to a
+  weekly amount. Returns nil if the entry mode doesn't use a spec."
+  [spec entry-mode]
+  (when-let [ks (spec-keys entry-mode)]
+    (select-keys spec ks)))
 
 (defmulti period-description
   (fn [_ budget]
@@ -304,20 +318,19 @@
 
 (defmethod calc-periods :per-week
   [{{:keys [start-date week-count amount]} :budget-item/spec}
-   {:budget/keys [end-date]}
+   budget
    & _]
-  (->> (dates/periodic-seq start-date
-                           (t/weeks week-count))
-       (take-while #(t/before? % end-date))
-       (group-by t/month)
-       (map #(update-in %
-                        [1]
-                        (comp (partial d/* amount)
-                              d/d
-                              count)))
-       (sort-by first)
-       (map second)
-       to-chan))
+  (let [occurrences (dates/periodic-seq start-date
+                                        (end-date budget)
+                                        (t/weeks week-count))]
+    (->> (period-seq budget)
+         (mapv (fn [period]
+                 (->> occurrences
+                      (filter #(within-period? period %))
+                      count
+                      d/d
+                      (d/* amount))))
+         to-chan)))
 
 (defmethod calc-periods :historical
   [{:budget-item/keys [account]

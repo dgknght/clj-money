@@ -9,7 +9,6 @@
             [dgknght.app-lib.web :refer [format-decimal]]
             [dgknght.app-lib.html :as html]
             [dgknght.app-lib.dom :refer [set-focus]]
-            [dgknght.app-lib.calendar :as cal]
             [dgknght.app-lib.decimal :as decimal]
             [dgknght.app-lib.forms :as forms]
             [dgknght.app-lib.forms-validation :as v]
@@ -210,7 +209,7 @@
 (defn- derive-entry-mode
   [spec]
   (let [conformed (s/conform ::budgets/item-spec spec)]
-    (if (= :ss/invalid? conformed)
+    (if (= ::s/invalid conformed)
       :per-period
       (first conformed))))
 
@@ -394,6 +393,7 @@
                       :budget-item/budget
                       :budget-item/account
                       :budget-item/spec])
+        (update :budget-item/spec budgets/limit-spec (:entry-mode item))
         (assoc :budget-item/periods periods)
         (items/save :callback -busy
                     :on-success (post-save-budget-item page-state)))))
@@ -452,6 +452,14 @@
   ^{:key "period-field-average"}
   [forms/decimal-field item [:budget-item/spec :average] {:validations #{::v/required}}])
 
+(def ^:private positive
+  {:key ::positive
+   :pred (fn [model field]
+           (let [value (get-in model field)]
+             (or (nil? value)
+                 (pos? value))))
+   :message "%s must be greater than zero."})
+
 (defn- period-fields-weekly
   [item]
   [:<>
@@ -460,7 +468,8 @@
   ^{:key "period-field-start-date"}
    [forms/date-field item [:budget-item/spec :start-date] {:validations #{::v/required}}]
   ^{:key "period-field-week-count"}
-   [forms/integer-field item [:budget-item/spec :week-count] {:validations #{::v/required}}]])
+   [forms/integer-field item [:budget-item/spec :week-count] {:validations #{::v/required positive}
+                                                                  :html {:min 1}}]])
 
 (defn- period-fields-historical
   [item]
@@ -472,16 +481,18 @@
 
 (defn- recalc-periods
   [i b periods]
-  (let [{:budget-item/keys [spec] :as item} @i
+  (let [{:keys [entry-mode]} @i
+        item (update @i :budget-item/spec budgets/limit-spec entry-mode)
         budget @b]
-    (when (and (s/valid? ::budgets/item-spec spec)
-               budget)
+    (if (and (s/valid? ::budgets/item-spec (:budget-item/spec item))
+             budget)
       (a/go
         (let [updated (a/<! (budgets/calc-periods
                               item
                               budget
                               :fetch-item-summaries trx-items/summarize))]
-          (reset! periods updated))))))
+          (reset! periods updated)))
+      (reset! periods nil))))
 
 (defn- periods-table
   [page-state]
@@ -494,7 +505,7 @@
       [:table.table.table-sm.table-hover {:title (str "periods for item" (:account-id @item))}
        [:thead
         [:tr
-         [:th "Month"]
+         [:th "Period"]
          [:th "Amount"]]]
        [:tfoot
         [:tr
@@ -507,7 +518,7 @@
                             ^{:key (str "weekly-budget-item-" i)}
                             [:tr
                              [:td
-                              (nth cal/month-names i)] ; TODO: this assumes the budgets starts in January
+                              (budgets/period-description i @budget)]
                              [:td.text-end (format-decimal amount)]]))
              doall)]])))
 
@@ -520,7 +531,7 @@
     :id :per-average}
    {:label "Weekly"
     :id :per-week
-    :filter-fn #(#{:month} (:budget/period %))}
+    :filter-fn #(= :month (get-in % [:budget/period 1]))}
    {:label "Historical"
     :id :historical}])
 
