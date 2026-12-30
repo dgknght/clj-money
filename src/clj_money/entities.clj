@@ -388,6 +388,7 @@
     :cli-login/device-code
     :device-code
     :deviceCode
+    :credential ; the browser's response when using a passkey
     :auth-token
     :oauth2/access-tokens})
 

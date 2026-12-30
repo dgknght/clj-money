@@ -32,6 +32,7 @@
             [clj-money.views.users]
             [clj-money.views.invitations]
             [clj-money.views.cli-logins]
+            [clj-money.views.passkeys]
             [clj-money.views.budgets]
             [clj-money.views.receipts]
             [clj-money.views.review]
@@ -222,6 +223,10 @@
                  (if (= "dark" @state/theme) :sun :moon)
                  "Theme"
                  :size :small)]]
+         [:li [:a.dropdown-item
+               {:href "/passkeys"}
+               (icon-with-text :fingerprint "Passkeys"
+                               :size :small)]]
          [:li [:a.dropdown-item
                {:href "#"
                 :on-click (fn [e]

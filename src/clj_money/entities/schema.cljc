@@ -293,6 +293,21 @@
                          {:id :expires-at
                           :type :date-time}}
                :refs #{:user}}
+   :passkey {:fields #{{:id :name
+                        :type :string}
+                       {:id :credential-id
+                        :type :string}
+                       {:id :public-key
+                        :type :string}
+                       {:id :user-handle
+                        :type :string}
+                       {:id :signature-count
+                        :type :integer}
+                       {:id :created-at
+                        :type :date-time}
+                       {:id :last-used-at
+                        :type :date-time}}
+             :refs #{:user}}
    :receipt-ingestion {:fields #{{:id :status
                                   :type :keyword}
                                  {:id :receipt

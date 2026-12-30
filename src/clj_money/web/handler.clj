@@ -60,6 +60,7 @@
             [clj-money.api.audit :as audit-api]
             [clj-money.api.invitations :as invitations-api]
             [clj-money.api.cli-logins :as cli-logins-api]
+            [clj-money.api.passkeys :as passkeys-api]
             [clj-money.api.receipt-ingestions :as receipt-ingestions-api]
             [clj-money.api.images :as images-api]
             [clj-money.api.statement-ingestions :as statement-ingestions-api]
@@ -179,7 +180,8 @@
                                        wrap-exceptions
                                        wrap-request-logging]}
                  users-api/unauthenticated-routes
-                 invitations-api/unauthenticated-routes]
+                 invitations-api/unauthenticated-routes
+                 passkeys-api/unauthenticated-routes]
                 ; The CLI's client sends every request under api/, so these
                 ; are kept there, without the authentication
                 ["api/" {:middleware [:api
@@ -218,6 +220,7 @@
                  sched-trans-api/routes
                  invitations-api/routes
                  cli-logins-api/routes
+                 passkeys-api/routes
                  receipt-ingestions-api/routes
                  statement-ingestions-api/routes
                  mailboxes-api/routes

@@ -33,6 +33,7 @@
            "scheduled_transaction"
            "invitation"
            "cli_login"
+           "passkey"
            "receipt_ingestion"
            "statement_ingestion"
            "mailbox"

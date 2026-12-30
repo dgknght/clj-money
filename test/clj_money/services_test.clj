@@ -36,7 +36,10 @@
                   :oauth {:google {:client-id "google-id"
                                    :client-secret "google-secret"}
                           :github {:client-id "github-id"
-                                   :client-secret "github-secret"}}}
+                                   :client-secret "github-secret"}}
+                  :passkeys {:id "money.example.com"
+                             :app-name "Test Money"
+                             :origin "https://money.example.com"}}
         actual (services/config app-config)
         [missing extra] (diff expected actual)]
     (is (not missing) "No services are missing from the config")
@@ -60,6 +63,13 @@
   (is (= {}
          (:oauth (services/config (dissoc app-config :oauth-providers))))
       "No providers are enabled when :oauth-providers is not set"))
+
+(deftest the-passkey-id-leaves-out-the-port
+  (is (= {:id "money.localhost"
+          :app-name "Test Money"
+          :origin "https://money.localhost:8443"}
+         (:passkeys (services/config (assoc app-config
+                                            :site-host "money.localhost:8443"))))))
 
 (deftest initialize-the-service-config
   (let [config (services/config app-config)

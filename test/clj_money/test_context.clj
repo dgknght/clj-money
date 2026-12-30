@@ -452,6 +452,10 @@
   (cond-> attr
     (:cli-login/user attr) (update-in [:cli-login/user] (find-user ctx))))
 
+(defmethod prepare :passkey
+  [passkey ctx]
+  (update-in passkey [:passkey/user] (find-user ctx)))
+
 (defmethod prepare :lot
   [attr ctx]
   (-> attr

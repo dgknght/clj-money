@@ -29,6 +29,8 @@
             [clj-money.api.bank-imports-test]
             [clj-money.bank-import-plan-test]
             [clj-money.api.cli-logins-test]
+            [clj-money.api.passkeys-test]
+            [clj-money.webauthn-test]
             [clj-money.return-path-test]
             [clj-money.commands-test]
             [clj-money.nav-test]
@@ -68,6 +70,8 @@
     'clj-money.api.bank-imports-test
     'clj-money.bank-import-plan-test
     'clj-money.api.cli-logins-test
+    'clj-money.api.passkeys-test
+    'clj-money.webauthn-test
     'clj-money.return-path-test
     'clj-money.commands-test
     'clj-money.nav-test

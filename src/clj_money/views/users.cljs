@@ -7,15 +7,27 @@
             [dgknght.app-lib.forms :as forms]
             [dgknght.app-lib.forms-validation :as v]
             [dgknght.app-lib.inflection :refer [humanize title-case]]
+            [dgknght.app-lib.notifications :as notify]
             [dgknght.app-lib.bootstrap-5 :as bs]
             [clj-money.config :refer [env]]
             [clj-money.html :as html]
+            [clj-money.icons :refer [icon]]
             [clj-money.components :refer [button spinner]]
             [clj-money.state :refer [app-state +busy -busy]]
             [clj-money.app :refer [fetch-entities]]
             [clj-money.return-path :as return-path]
+            [clj-money.api.passkeys :as passkeys]
             [clj-money.api.users :as users]
-            [clj-money.views.invitations :as invs]))
+            [clj-money.views.invitations :as invs]
+            [clj-money.webauthn :as webauthn]))
+
+(defn- signed-in
+  [{:keys [user auth-token]}]
+  (swap! app-state assoc
+         :current-user user
+         :auth-token auth-token)
+  (fetch-entities :on-complete #(accountant/navigate!
+                                  (or (return-path/take!) "/"))))
 
 (defn- authenticate
   [page-state]
@@ -23,12 +35,38 @@
   (users/authenticate
     (:credentials @page-state)
     :callback -busy
-    :on-success (fn [{:keys [user auth-token]}]
-                  (swap! app-state assoc
-                         :current-user user
-                         :auth-token auth-token)
-                  (fetch-entities :on-complete #(accountant/navigate!
-                                                  (or (return-path/take!) "/"))))))
+    :on-success signed-in))
+
+(defn- finish-passkey-sign-in
+  [credential]
+  (+busy)
+  (passkeys/authenticate
+    credential
+    :callback -busy
+    :on-success signed-in))
+
+(defn- use-passkey
+  [options]
+  (+busy)
+  (webauthn/authenticate
+    options
+    :callback -busy
+    :on-success finish-passkey-sign-in
+    :on-error notify/warning))
+
+(defn- sign-in-with-passkey []
+  (+busy)
+  (passkeys/start-authentication
+    :callback -busy
+    :on-success #(use-passkey (:options %))))
+
+(defn- passkey-button []
+  [:button.btn.btn-secondary.d-flex.justify-content-center.mb-2
+   {:type :button
+    :on-click sign-in-with-passkey
+    :title "Click here to sign in with a passkey"}
+   (icon :fingerprint)
+   [:span.ms-2 "Sign in with a passkey"]])
 
 (defn- oauth-button
   [provider]
@@ -63,10 +101,13 @@
                           :title "Click here to sign in."}
                    :icon :box-arrow-in-left
                    :caption "Sign in"}]]]
-        (when (seq (env :oauth-providers))
+        (when (or (webauthn/supported?)
+                  (seq (env :oauth-providers)))
           [:div.col-md-6
            [:h3.mt-3 "Other sign in options:"]
            [:div.d-flex.flex-column
+            (when (webauthn/supported?)
+              [passkey-button])
             (doall (map oauth-button (env :oauth-providers)))]])]])))
 
 (secretary/defroute "/login" []

@@ -6,7 +6,8 @@
   managed as the ::config Integrant component. It is passed to the functions
   that use it as an argument (see clj-money.web.system for how request
   handlers get it)."
-  (:require [integrant.core :as ig]))
+  (:require [clojure.string :as string]
+            [integrant.core :as ig]))
 
 (defn- oauth-config
   "Returns the configuration for the OAuth providers that are enabled. A
@@ -22,6 +23,15 @@
                    (and (enabled provider) client-id)))
          (into {}))))
 
+(defn- passkey-config
+  "Returns the identity of this site for passkeys (see clj-money.passkeys).
+  The :id is the host without any port. A passkey only works with the ID it
+  was created with, so changing :site-host orphans every existing passkey."
+  [{:keys [site-protocol site-host application-name]}]
+  {:id (some-> site-host (string/replace #":\d+\z" ""))
+   :app-name application-name
+   :origin (str site-protocol "://" site-host)})
+
 (defn config
   "Returns the external service configuration from the given application
   configuration."
@@ -36,7 +46,8 @@
    :auth-secret (:secret env)
    ; encrypts the passwords of the mailboxes checked for receipts
    :mailbox-encryption-key (:mailbox-encryption-key env)
-   :oauth (oauth-config env)})
+   :oauth (oauth-config env)
+   :passkeys (passkey-config env)})
 
 (defmethod ig/init-key ::config
   [_ config]

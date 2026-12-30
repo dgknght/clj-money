@@ -1,0 +1,36 @@
+[{:db/ident :passkey/user
+  :db/valueType :db.type/ref
+  :db/cardinality :db.cardinality/one
+  :db/doc "The user who signs in with the passkey"}
+ {:db/ident :passkey/name
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "The name the user gave the passkey, to tell it from their others"}
+ {:db/ident :passkey/credential-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/unique :db.unique/value
+  :db/doc "The authenticator's ID for the credential, base64url encoded"}
+ {:db/ident :passkey/public-key
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "The public key that verifies the credential's signatures, in COSE format, base64url encoded"}
+ {:db/ident :passkey/user-handle
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/index true
+  :db/doc "The random ID the authenticator knows the user by, base64url encoded"}
+ {:db/ident :passkey/signature-count
+  :db/valueType :db.type/long
+  :db/cardinality :db.cardinality/one
+  :db/noHistory true
+  :db/doc "The authenticator's signature counter when the passkey was last used"}
+ {:db/ident :passkey/last-used-at
+  :db/valueType :db.type/instant
+  :db/cardinality :db.cardinality/one
+  :db/noHistory true
+  :db/doc "When the passkey was last used to sign in"}
+ {:db/ident :passkey/created-at
+  :db/valueType :db.type/instant
+  :db/cardinality :db.cardinality/one
+  :db/doc "When the passkey was added"}]

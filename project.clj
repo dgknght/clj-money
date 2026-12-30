@@ -204,7 +204,21 @@
                  [com.cognitect.aws/api "0.8.847"]
                  [com.cognitect.aws/endpoints "871.2.61.1"]
                  [com.cognitect.aws/s3 "871.2.61.1"]
-                 [integrant "1.0.1"]]
+                 [integrant "1.0.1"]
+                 ; Its dependencies are declared with version ranges, which are
+                 ; slow to resolve and can pick a prerelease, so they're
+                 ; excluded here and given explicitly
+                 [com.yubico/webauthn-server-core "2.10.1" :exclusions [com.google.guava/guava
+                                                                       com.upokecenter/cbor
+                                                                       com.fasterxml.jackson.core/jackson-databind
+                                                                       com.fasterxml.jackson.dataformat/jackson-dataformat-cbor
+                                                                       com.fasterxml.jackson.datatype/jackson-datatype-jdk8
+                                                                       com.fasterxml.jackson.datatype/jackson-datatype-jsr310
+                                                                       org.apache.httpcomponents.client5/httpclient5
+                                                                       org.slf4j/slf4j-api]]
+                 [com.upokecenter/cbor "4.5.6"]
+                 [com.fasterxml.jackson.datatype/jackson-datatype-jdk8 "2.23.1"]
+                 [org.apache.httpcomponents.client5/httpclient5 "5.7" :exclusions [org.slf4j/slf4j-api]]]
   :repl-options {:init-ns clj-money.repl
                  :welcome (println "Welcome to better money management!")}
   :min-lein-version "2.0.0"
