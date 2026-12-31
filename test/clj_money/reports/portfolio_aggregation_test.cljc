@@ -112,6 +112,36 @@
                     (aggregate method [free]))
             "The percent is zero")))))
 
+(def ^:private total
+  (comp (juxt :report/cost-basis
+              :report/current-value
+              :report/gain-loss)
+        last))
+
+(deftest totals-do-not-depend-on-the-method
+  (let [[ira ira-aapl four-o-one-k four-o-one-k-aapl] accounts
+        ; the server doesn't set these for an account with no children that
+        ; have a cost basis
+        four-o-one-k (dissoc four-o-one-k :account/cost-basis :account/gain)]
+    (testing "when an account holds shares with and without lots"
+      (let [accounts [ira
+                      ira-aapl
+                      (assoc four-o-one-k-aapl
+                             :account/name "MSFT"
+                             :account/parent {:id 10}
+                             :account/commodity {:id 3
+                                                 :commodity/name "Microsoft, Inc."
+                                                 :commodity/symbol "MSFT"})]]
+        (doseq [method [:by-account :by-commodity]]
+          (is (= [(d 1500) (d 1600) (d 100)]
+                 (total (aggregate method accounts)))
+              "Shares without lots are counted at their current value"))))
+    (testing "when an account holds only shares without lots"
+      (doseq [method [:by-account :by-commodity]]
+        (is (= [(d 600) (d 600) (d 0)]
+               (total (aggregate method [four-o-one-k four-o-one-k-aapl])))
+            "Shares without lots are counted at their current value")))))
+
 (deftest aggregate-no-accounts
   (doseq [method [:by-account :by-commodity]]
     (is (= [["Total" :summary nil (d 0) (d 0)]]
