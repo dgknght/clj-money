@@ -1,5 +1,6 @@
 (ns clj-money.reports.lots
   (:require [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.entities.prices :as prices]
             [clj-money.reports :refer [sum]]))
 
@@ -34,11 +35,11 @@
   ([account]
    (report account nil))
   ([account commodity]
-   (->> (entities/select (cond-> {:lot/account account
-                                :lot/shares-owned [:> 0]}
-                         commodity
-                         (assoc :lot/commodity commodity))
-                         :sort [[:lot/purchase-date :asc]])
+   (->> (lots/select (cond-> {:lot/account account}
+                       commodity
+                       (assoc :lot/commodity commodity))
+                     :open? true
+                     :sort [[:lot/purchase-date :asc]])
         (map #(assoc %
                      :lot/items
                      (entities/select

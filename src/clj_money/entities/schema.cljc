@@ -182,15 +182,8 @@
                                  :type :string}}
                       :refs #{:account
                               :reconciliation}}
-   :lot {:fields #{{:id :shares-purchased
-                    :type :decimal}
-                   {:id :purchase-date
-                    :type :date}
-                   {:id :purchase-price
-                    :type :decimal}
-                   {:id :shares-owned
-                    :type :string
-                    :transient? true}}
+   :lot {:fields #{{:id :purchase-date
+                    :type :date}}
          :refs #{:account
                  :commodity}}
    :lot-note {:fields #{{:id :transaction-date

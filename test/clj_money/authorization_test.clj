@@ -83,9 +83,6 @@
                      :system-tags #{:trading}}
            #:lot{:account "IRA"
                  :commodity "AAPL"
-                 :purchase-price 100M
-                 :shares-purchased 10M
-                 :shares-owned 10M
                  :purchase-date (t/local-date 2015 1 1)}
            #:lot-note{:lots [["IRA" "AAPL" (t/local-date 2015 1 1)]]
                       :transaction-date (t/local-date 2015 2 1)

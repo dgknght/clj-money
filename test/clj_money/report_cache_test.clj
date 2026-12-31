@@ -173,7 +173,8 @@
 
 (deftest propagated-price-and-lot-changes-evict-every-report
   (doseq [change [[nil {:price/price 10M}]
-                  [nil {:lot/shares-purchased 10M}]]]
+                  [nil {:lot/purchase-date (t/local-date 2016 1 15)}]
+                  [{:lot-item/shares 10M} {:lot-item/shares 20M}]]]
     (testing (pr-str change)
       (with-cache [{:keys [cache computed] :as ctx} {}]
         (fetch-all cache)

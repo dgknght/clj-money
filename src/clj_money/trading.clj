@@ -4,19 +4,19 @@
             [clojure.pprint :refer [pprint]]
             [clojure.string :as string]
             [java-time.api :as t]
-            [dgknght.app-lib.core :refer [index-by]]
             [dgknght.app-lib.web :refer [format-decimal]]
             [dgknght.app-lib.validation :as v :refer [with-ex-validation]]
             [clj-money.decimal :as d]
             [clj-money.transactions :as trx]
-            [clj-money.accounts :refer [system-tagged?
+            [clj-money.accounts :refer [acquisition?
+                                        system-tagged?
                                         polarize-quantity
                                         transfer-destination?]]
             [clj-money.dates :as dates]
+            [clj-money.lots :as lots]
             [clj-money.entities :as entities]
             [clj-money.entities.prices :as prices]
-            [clj-money.util :as util]
-            [clj-money.db :as db])
+            [clj-money.util :as util])
   (:import java.math.BigDecimal))
 
 (s/def :trade/commodity ::entities/entity-ref)
@@ -437,17 +437,12 @@
 (defn- create-lot
   "Given a trade map, creates and appends the commodity lot"
   [{:trade/keys [date
-                 shares
                  commodity
-                 account
-                 price] :as trade}]
+                 account] :as trade}]
   (assoc trade :trade/lot {:id (util/temp-id)
                            :lot/account account
                            :lot/commodity commodity
-                           :lot/purchase-date date
-                           :lot/purchase-price (:price/value price)
-                           :lot/shares-purchased shares
-                           :lot/shares-owned shares}))
+                           :lot/purchase-date date}))
 
 (defn- put-purchase
   [{:trade/keys [transaction
@@ -475,6 +470,7 @@
                     (group-by util/entity-type))]
     (assoc trade
            :trade/transactions (:transaction result)
+           :trade/lot (first (lots/append-summaries (:lot result)))
            :trade/fee-account (->> (:account result)
                                    (filter #(= :expense (:account/type %)))
                                    first)
@@ -519,7 +515,10 @@
   [trx & {:as opts}]
   (let [lot (-> trx
                 (get-in [:transaction/lot-items 0 :lot-item/lot])
-                entities/resolve-ref)
+                entities/resolve-ref
+                vector
+                lots/append-summaries
+                first)
         commodity (-> lot :lot/commodity entities/resolve-ref)]
     (when (not= (:lot/shares-purchased lot) (:lot/shares-owned lot))
       (throw (IllegalStateException.
@@ -535,28 +534,25 @@
   shares that can be sold"
   [{:trade/keys [inventory-method commodity account entity] :as trade}]
   (assoc trade
-         :trade/lots (entities/select #:lot{:commodity commodity
-                                          :account account
-                                          :shares-owned [:!= 0M]}
-                                      :sort [[:lot/purchase-date
-                                              (if (= :lifo (or inventory-method
-                                                               (:settings/inventory-method entity)))
-                                                :desc
-                                                :asc)]])))
+         :trade/lots (lots/select #:lot{:commodity commodity
+                                        :account account}
+                                  :open? true
+                                  :sort [[:lot/purchase-date
+                                          (if (= :lifo (or inventory-method
+                                                           (:settings/inventory-method entity)))
+                                            :desc
+                                            :asc)]])))
 
 (defn- process-lot-sale
   [{:as trade :trade/keys [price commodity]}
    {:as lot :lot/keys [shares-owned purchase-price]}
    shares-to-sell]
   (let [[shares-sold
-         remaining-shares-to-sell
-         new-lot-balance] (if (>= shares-owned shares-to-sell)
-                            [shares-to-sell
-                             0M
-                             (- shares-owned shares-to-sell)]
-                            [shares-owned
-                             (- shares-to-sell shares-owned)
-                             0M])
+         remaining-shares-to-sell] (if (>= shares-owned shares-to-sell)
+                                     [shares-to-sell
+                                      0M]
+                                     [shares-owned
+                                      (- shares-to-sell shares-owned)])
         sale-price (:price/value price)
         gain (- (* shares-sold sale-price)
                (* shares-sold purchase-price))
@@ -570,7 +566,7 @@
                                         :shares shares-sold
                                         :price sale-price}))
          (update-in [:trade/updated-lots]
-                    #(conj % (assoc lot :lot/shares-owned new-lot-balance)))
+                    #(conj % lot))
          (update-in [:trade/gains]
                     #(conj % {:description (format "Sell %s shares of %s at %s"
                                                    shares-sold
@@ -664,7 +660,7 @@
            :trade/commodity-account (->> (:account result)
                                          (filter (system-tagged? :tradable))
                                          first)
-           :trade/updated-lots (:lot result))))
+           :trade/updated-lots (lots/append-summaries (:lot result)))))
 
 (defn sell
   [sale & {:as opts}]
@@ -685,33 +681,22 @@
         (put-sale opts))))
 
 
-(defn unsell
-  [trx & {:as opts}]
-  (let [lot-items (entities/select
-                    {:transaction/_self trx}
-                    :entity-type :lot-item)
-        lots (index-by :id
-                       (entities/select {:id [:in (map (comp :id :lot-item/lot)
-                                                       lot-items)]}
-                                        :entity-type :lot))
-        updated-lots (vals (reduce (fn [lots lot-item]
-                                     (update-in lots
-                                                [(get-in lot-item [:lot-item/lot :id])
-                                                 :lot/shares-owned]
-                                                #(+ % (:lot-item/shares lot-item))))
-                                   lots
-                                   lot-items))]
-    (entities/put-many opts
-                       (cons [::db/delete trx]
-                             updated-lots))))
-
-
 (defn- trade-lot-items
   "Returns the lot-items that tie a transaction to a trade (buy or sell),
   or an empty vector for a transaction that isn't part of a trade.
   A vector, because unbuy relies on indexed get-in access."
   [trx]
   (vec (entities/select {:transaction/_self trx} :entity-type :lot-item)))
+
+(defn unsell
+  "Reverses a commodity sale. Removing the transaction removes its lot items,
+  which returns the shares to the lots from which they were sold."
+  [trx & {:as opts}]
+  (entities/delete-many opts
+                        [(assoc trx
+                                :transaction/lot-items
+                                (trade-lot-items trx))]))
+
 
 (defn delete-transaction
   "Deleting a transaction that is part of a trade must also undo the trade
@@ -774,14 +759,10 @@
      :shares-remaining (- shares-remaining shares-owned)}
     (let [new-lot (-> lot
                       (select-keys [:lot/commodity
-                                    :lot/purchase-date
-                                    :lot/purchase-price])
+                                    :lot/purchase-date])
                       (assoc :id (util/temp-id)
-                             :lot/account to-account
-                             :lot/shares-purchased shares-remaining
-                             :lot/shares-owned shares-remaining))]
-      {:lots [(assoc lot :lot/shares-owned (- shares-owned shares-remaining))
-              new-lot]
+                             :lot/account to-account))]
+      {:lots [lot new-lot]
        :lot-items [#:lot-item{:lot lot
                               :action :transfer
                               :shares shares-remaining
@@ -811,10 +792,10 @@
                 {:shares-remaining shares
                  :lots []
                  :lot-items []}
-                (entities/select #:lot{:commodity commodity
-                                       :account from-account
-                                       :shares-owned [:> 0M]}
-                                 :sort [:lot/purchase-date]))]
+                (lots/select #:lot{:commodity commodity
+                                   :account from-account}
+                             :open? true
+                             :sort [:lot/purchase-date]))]
     (when (empty? lots)
       (throw (ex-info "No lots found to transfer"
                       {::v/errors {:transfer/shares ["No shares are available to transfer"]}
@@ -874,7 +855,7 @@
                     (group-by util/entity-type))]
     (merge transfer
            {:transfer/transaction (first (:transaction result))
-            :transfer/lots (:lot result)})))
+            :transfer/lots (lots/append-summaries (:lot result))})))
 
 (s/def :transfer/date t/local-date?)
 (s/def :transfer/from-account ::entities/entity-ref)
@@ -910,9 +891,9 @@
   [{:split/keys [commodity account] :as split}]
   (assoc split
          :split/lots
-         (entities/select #:lot{:commodity commodity
-                                :account account
-                                :shares-owned [:!= 0M]})))
+         (lots/select #:lot{:commodity commodity
+                            :account account}
+                      :open? true)))
 
 (defn- append-split-ratio
   [{:split/keys [shares-gained lots] :as split}]
@@ -936,34 +917,32 @@
       (update-in [:lot-item/price] #(with-precision 10 (/ % ratio)))
       (update-in [:lot-item/shares] #(apply-ratio % ratio))))
 
-(defn- fetch-and-adjust-lot-items
-  [lot ratio]
-  (mapv #(apply-ratio-to-lot-item % ratio)
-        (entities/select #:lot-item{:lot lot})))
+(defn- absorb-residual
+  "Each lot item is rounded separately when the ratio is applied, so the
+  shares left in the lot may not match the rounded shares owned (e.g., a
+  fraction of a share could be left in a lot when all of its shares are
+  later sold). Adds the difference to the last item that reduced the shares
+  in the lot."
+  [items shares-owned]
+  (let [{acquired true relinquished false} (group-by acquisition? items)
+        sum #(transduce (map :lot-item/shares) + 0M %)
+        residual (- (sum acquired) (sum relinquished) shares-owned)]
+    (if (or (empty? relinquished)
+            (zero? residual))
+      items
+      (conj (into (vec acquired) (butlast relinquished))
+            (update-in (last relinquished) [:lot-item/shares] + residual)))))
 
-(defn- apply-ratio-to-lot
-  [lot ratio]
-  (-> lot
-      (update-in [:lot/shares-purchased] #(apply-ratio % ratio))
-      (update-in [:lot/shares-owned] #(apply-ratio % ratio))
-      (update-in [:lot/purchase-price] #(with-precision 10 (/ % ratio)))))
+(defn- adjust-lot-items
+  [{:lot/keys [shares-owned] :as lot} ratio]
+  (absorb-residual (mapv #(apply-ratio-to-lot-item % ratio)
+                         (lots/items [lot]))
+                   (apply-ratio shares-owned ratio)))
 
-(defn- adjust-lot-and-lot-items
-  [ratio lots]
-  (reduce (fn [acc lot]
-            (-> acc
-                (update-in [:lots] conj (apply-ratio-to-lot lot ratio))
-                (update-in [:lot-items] concat (fetch-and-adjust-lot-items lot ratio))))
-          {:lots []
-           :lot-items []}
-          lots))
-
-(defn- adjust-split-lots
+(defn- adjust-split-lot-items
   [{:split/keys [lots ratio] :as split}]
-  (let [{:keys [lots lot-items]} (adjust-lot-and-lot-items ratio lots)]
-    (assoc split
-           :split/lots lots
-           :split/lot-items lot-items)))
+  (assoc split
+         :split/lot-items (mapcat #(adjust-lot-items % ratio) lots)))
 
 (defn- adjust-split-transaction-items
   [{:split/keys [commodity-account ratio] :as split}]
@@ -1062,7 +1041,7 @@
                                                (:split/date split)
                                                (:split/shares-gained split))}))
                     (group-by util/entity-type))]
-    {:split/lots          (:lot result)
+    {:split/lots          (lots/append-summaries (:lot result))
      :split/lot-items     (:lot-item result)
      :split/lot-note      (first (:lot-note result))
      :split/transaction   (first (:transaction result))
@@ -1097,7 +1076,7 @@
             append-split-accounts
             append-split-lots
             append-split-ratio
-            adjust-split-lots
+            adjust-split-lot-items
             adjust-split-transaction-items
             adjust-split-reconciliations
             create-split-note

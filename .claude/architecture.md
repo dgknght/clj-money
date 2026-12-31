@@ -229,8 +229,8 @@ wraps it.
 ## Propagation (publish/subscribe)
 
 Changes to one entity often affect others (a transaction changes account
-balances, a price changes account values, a lot changes a commodity's shares
-owned). This follows the publish/subscribe pattern used in clj-groceries:
+balances, a price changes account values, a lot or its lot items change a
+commodity's shares owned). This follows the publish/subscribe pattern used in clj-groceries:
 
 - `entities/put-many` and `entities/delete-many` publish a `[before after]`
   change tuple for each changed entity to the `::entities/publisher`
@@ -288,6 +288,23 @@ Every eviction advances a generation counter, and a monitor computed while
 the generation changed isn't stored. Use `monitor-cache/await-evictions` in
 tests before asserting on a cached monitor.
 
+## Lots (`lots.clj`)
+
+A lot stores only its account, commodity and purchase date. Its
+`:lot/shares-purchased`, `:lot/shares-owned` and `:lot/purchase-price` are
+derived from its lot items (`:buy` and `:receive` add shares, `:sell` and
+`:transfer` remove them).
+
+- Read lots with `clj-money.lots/select` (`:open? true` for lots that still
+  have shares) to get the derived values. `entities/select` and
+  `entities/find` return lots without them.
+- The derived values can't be used in criteria, and are dropped when a lot is
+  saved.
+- A sale changes a lot's shares without changing the lot, so a commodity's
+  shares owned is also propagated from the lot items of a transaction, and
+  from lot items that are saved directly (by a split).
+- The old attributes and columns still exist, but are retired and out of date.
+
 ## Reports (`reports.clj`, `reports/`)
 
 Each report lives in its own child namespace of `clj-money.reports`
@@ -320,7 +337,7 @@ as-of date, or end date when none is given). Reports are evicted:
 - for a transaction, on its `::prop/propagated` signal, only the reports of
   its entity whose range includes its transaction date, before or after the
   change.
-- for a propagated price or lot change, all reports.
+- for a propagated price, lot or lot item change, all reports.
 - for any account, budget, budget item or entity change, all reports.
 
 ## Dual-Storage Model

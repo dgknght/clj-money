@@ -7,6 +7,8 @@
                      authorize]]
             [clj-money.entities :as entities]
             [clj-money.accounts :as acts]
+            [clj-money.lots :as lots]
+            [clj-money.util :as util]
             [clj-money.authorization.lot-notes]))
 
 (defn- extract-criteria
@@ -31,12 +33,11 @@
 (defn- extract-note
   [{{:keys [commodity-id]} :params :keys [body-params]}]
   (let [commodity (entities/find commodity-id)
-        lots (entities/select {:lot/commodity commodity
-                               :lot/shares-owned [:!= 0M]})]
+        lots (lots/select {:lot/commodity commodity} :open? true)]
     (-> body-params
         (select-keys [:lot-note/transaction-date
                       :lot-note/memo])
-        (assoc :lot-note/lots lots))))
+        (assoc :lot-note/lots (mapv util/->entity-ref lots)))))
 
 (defn- create
   [{:keys [authenticated] :as req}]

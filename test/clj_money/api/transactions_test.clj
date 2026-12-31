@@ -10,6 +10,7 @@
             [clj-money.util :as util]
             [clj-money.api.util :refer [+query]]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.entities.ref]
             [clj-money.db.ref]
             [clj-money.api.test-helper :refer [parse-body
@@ -585,7 +586,7 @@
       {:response response
        :transaction (entities/find transaction)
        :ira (entities/find ira)
-       :lot (entities/find-by {:lot/account ira})})))
+       :lot (first (lots/select {:lot/account ira}))})))
 
 (deftest a-user-can-delete-a-purchase-transaction-and-undo-the-trade
   (let [{:keys [response transaction ira lot]}

@@ -48,24 +48,27 @@
                   :parent "IRA"
                   :commodity "MSFT"
                   :system-tags #{:tradable}}
-        #:lot{:account "IRA"
-              :commodity "AAPL"
-              :purchase-price 150M
-              :shares-purchased 10M
-              :shares-owned 10M
-              :purchase-date (t/local-date 2020 1 15)}
-        #:lot{:account "IRA"
-              :commodity "AAPL"
-              :purchase-price 80M
-              :shares-purchased 10M
-              :shares-owned 10M
-              :purchase-date (t/local-date 2020 6 15)}
-        #:lot{:account "IRA"
-              :commodity "MSFT"
-              :purchase-price 50M
-              :shares-purchased 10M
-              :shares-owned 10M
-              :purchase-date (t/local-date 2020 1 15)}))
+        #:trade{:type :purchase
+                :entity "Personal"
+                :account "IRA"
+                :commodity "AAPL"
+                :shares 10M
+                :value 1500M
+                :date (t/local-date 2020 1 15)}
+        #:trade{:type :purchase
+                :entity "Personal"
+                :account "IRA"
+                :commodity "AAPL"
+                :shares 10M
+                :value 800M
+                :date (t/local-date 2020 6 15)}
+        #:trade{:type :purchase
+                :entity "Personal"
+                :account "IRA"
+                :commodity "MSFT"
+                :shares 10M
+                :value 500M
+                :date (t/local-date 2020 1 15)}))
 
 (def ^:private list-context
   (conj base-context

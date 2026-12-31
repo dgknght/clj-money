@@ -33,8 +33,6 @@
              :commodity "USD"}
    #:lot{:account "IRA"
          :commodity "AAPL"
-         :purchase-price 150M
-         :shares-purchased 10M
          :purchase-date (t/local-date 2020 1 15)}])
 
 (defn- attributes []

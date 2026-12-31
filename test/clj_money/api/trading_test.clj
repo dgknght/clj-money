@@ -8,6 +8,7 @@
             [dgknght.app-lib.test]
             [clj-money.util :as util]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.factories.user-factory]
             [clj-money.api.test-helper :refer [parse-body
                                                request]]
@@ -207,8 +208,8 @@
          parse-body)
      (entities/select #:transaction{:entity entity
                                     :transaction-date (t/local-date 2016 3 2)})
-     (entities/find-by #:lot{:account ira
-                             :commodity aapl})]))
+     (first (lots/select #:lot{:account ira
+                               :commodity aapl}))]))
 
 (defn- assert-successful-sale
   [[{:as response :keys [parsed-body]} trxs lot]

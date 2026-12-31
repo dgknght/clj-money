@@ -10,9 +10,12 @@
             [clj-money.test-context :refer [basic-context
                                             with-context
                                             find-user
+                                            find-account
+                                            find-commodity
                                             find-lot
                                             find-transaction-item]]
             [clj-money.test-helpers :refer [reset-db]]
+            [clj-money.trading :as trading]
             [clj-money.web.test-handler :refer [app]]))
 
 (use-fixtures :each reset-db)
@@ -29,12 +32,13 @@
                   :type :asset
                   :commodity "USD"
                   :system-tags #{:trading}}
-        #:lot{:account "IRA"
-              :commodity "AAPL"
-              :purchase-price 150M
-              :shares-purchased 10M
-              :shares-owned 10M
-              :purchase-date (t/local-date 2020 1 15)}))
+        #:trade{:type :purchase
+                :entity "Personal"
+                :account "IRA"
+                :commodity "AAPL"
+                :shares 10M
+                :value 1500M
+                :date (t/local-date 2020 1 15)}))
 
 (def ^:private transaction-item-context
   (conj basic-context
@@ -50,7 +54,7 @@
   (let [lot (find-lot ["IRA" "AAPL" (t/local-date 2020 1 15)])]
     (-> (request :get (str (path :api :entities (:id lot) :audit)
                            "?"
-                           (map->query-string {:attr "lot/shares-owned"}))
+                           (map->query-string {:attr "lot/shares-purchased"}))
                  :user (find-user email))
         app
         parse-body)))
@@ -69,8 +73,18 @@
   (with-context lot-context
     (let [{:as response :keys [parsed-body]} (get-lot-audit "john@doe.com")]
       (is (http-success? response))
-      (is (sequential? parsed-body)
-          "The response body is a sequence"))))
+      (is (seq-of-maps-like? [{:value 10M}] parsed-body)
+          "The response body contains the history of the shares purchased"))))
+
+(deftest a-lot-audit-includes-splits
+  (with-context lot-context
+    (trading/split #:split{:date (t/local-date 2020 2 1)
+                           :commodity (find-commodity "AAPL")
+                           :account (find-account "IRA")
+                           :shares-gained 10M})
+    (is (seq-of-maps-like? [{:value 10M}
+                            {:value 20M}]
+                           (:parsed-body (get-lot-audit "john@doe.com"))))))
 
 (deftest a-user-cannot-get-lot-audit-for-anothers-entity
   (with-context lot-context

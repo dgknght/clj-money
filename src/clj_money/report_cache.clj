@@ -13,8 +13,8 @@
     the change). Reports are computed from propagated values, like the
     balances of the transaction items, so the eviction waits for the
     ::prop/propagated signal rather than the change itself.
-  - when a price or a lot change has been propagated, for every report, as
-    they change the value of commodity accounts.
+  - when a price, lot, or lot item change (e.g., a commodity split) has
+    been propagated, for every report, as they change the value of commodity accounts.
   - when a budget or budget item changes, for every budget report. The
     other reports show actual amounts, which a budget doesn't change.
   - when an account or entity changes, for every report, as these change
@@ -36,7 +36,7 @@
   #{:account :budget :budget-item :entity ::prop/propagated})
 
 (def ^:private propagated-eviction-types
-  #{:price :lot})
+  #{:price :lot :lot-item})
 
 (def ^:private budget-eviction-types
   #{:budget :budget-item})

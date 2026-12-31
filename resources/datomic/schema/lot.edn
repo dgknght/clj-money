@@ -9,7 +9,7 @@
  {:db/ident :lot/purchase-price
   :db/valueType :db.type/bigdec
   :db/cardinality :db.cardinality/one
-  :db/doc "The price at which the commodity was purchased"}
+  :db/doc "Retired. This is derived from the lot items (see clj-money.lots)"}
  {:db/ident :lot/purchase-date
   :db/valueType :db.type/instant
   :db/cardinality :db.cardinality/one
@@ -17,8 +17,8 @@
  {:db/ident :lot/shares-purchased
   :db/valueType :db.type/bigdec
   :db/cardinality :db.cardinality/one
-  :db/doc "The number of shares purchased"}
+  :db/doc "Retired. This is derived from the lot items (see clj-money.lots)"}
  {:db/ident :lot/shares-owned
   :db/valueType :db.type/bigdec
   :db/cardinality :db.cardinality/one
-  :db/doc "The number of shares currently owned"}]
+  :db/doc "Retired. This is derived from the lot items (see clj-money.lots)"}]

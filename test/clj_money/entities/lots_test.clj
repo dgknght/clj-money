@@ -46,9 +46,7 @@
 (defn- attributes []
   #:lot{:commodity (find-commodity "AAPL")
         :account (find-account "IRA")
-        :purchase-date (t/local-date 2017 3 2)
-        :purchase-price 10M
-        :shares-purchased 100M})
+        :purchase-date (t/local-date 2017 3 2)})
 
 (dbtest create-a-lot
   (with-context lot-context
@@ -63,11 +61,6 @@
   (with-context lot-context
     (assert-invalid (dissoc (attributes) :lot/account)
                     {:lot/account ["Account is required"]})))
-
-(dbtest purchase-price-is-required
-  (with-context lot-context
-    (assert-invalid (dissoc (attributes) :lot/purchase-price)
-                    {:lot/purchase-price ["Purchase price is required"]})))
 
 (dbtest account-id-must-reference-an-asset-account
   (with-context lot-context
@@ -84,31 +77,41 @@
     (assert-invalid (assoc (attributes) :lot/purchase-date "not-a-date")
                     {:lot/purchase-date ["Purchase date is invalid"]})))
 
-(dbtest shares-purchased-is-required
-  (with-context lot-context
-    (assert-invalid (dissoc (attributes) :lot/shares-purchased)
-                    {:lot/shares-purchased ["Shares purchased is required"]})))
-
 (def ^:private existing-lot-context
   (conj lot-context
-        #:lot{:account "IRA"
-              :commodity "AAPL"
-              :purchase-price 10M
-              :shares-purchased 100M
-              :shares-owned 100M
-              :purchase-date (t/local-date 2016 3 2)}))
+        #:trade{:type :purchase
+                :entity "Personal"
+                :account "IRA"
+                :commodity "AAPL"
+                :shares 100M
+                :value 1000M
+                :date (t/local-date 2016 3 2)}))
 
 (dbtest update-a-lot
   (with-context existing-lot-context
-    (let [lot (find-lot ["IRA" "AAPL"])]
-      (is (comparable? #:lot{:shares-owned 70M}
+    (let [lot (find-lot ["IRA" "AAPL"])
+          purchase-date (t/local-date 2016 3 3)]
+      (is (comparable? #:lot{:purchase-date purchase-date}
                        (-> lot
-                           (assoc :lot/shares-owned 70M)
+                           (assoc :lot/purchase-date purchase-date)
                            entities/put))
           "The return value has the specified attributes")
-      (is (comparable? #:lot{:shares-owned 70M}
+      (is (comparable? #:lot{:purchase-date purchase-date}
                        (entities/find lot))
           "The retrieved value has the specified attributes"))))
+
+(dbtest derived-values-are-not-saved
+  (with-context existing-lot-context
+    (let [lot (find-lot ["IRA" "AAPL"])
+          derived [:lot/purchase-price
+                   :lot/shares-purchased
+                   :lot/shares-owned]]
+      (is (every? lot derived)
+          "The lot in the context has the derived values")
+      (is (not-any? (entities/put lot) derived)
+          "The return value doesn't have the derived values")
+      (is (not-any? (entities/find lot) derived)
+          "The retrieved value doesn't have the derived values"))))
 
 (def ^:private two-commodity-context
   (conj existing-lot-context
@@ -135,10 +138,7 @@
     (let [ira (find-account "IRA")]
       (is (seq-of-maps-like? [#:lot{:commodity (util/->entity-ref (find-commodity "AAPL"))
                                     :account (util/->entity-ref ira)
-                                    :purchase-date (t/local-date 2016 3 2)
-                                    :purchase-price 10M
-                                    :shares-purchased 100M
-                                    :shares-owned 100M}]
+                                    :purchase-date (t/local-date 2016 3 2)}]
                              (entities/select {:lot/account (find-account "IRA")}))))))
 
 ; Test unrealized-gains with:

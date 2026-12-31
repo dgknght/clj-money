@@ -2,6 +2,7 @@
   (:require [java-time.api :as t]
             [clj-money.entities :as entities]
             [clj-money.util :as util]
+            [clj-money.lots :as lots]
             [clj-money.entities.transactions :as transactions]
             [clj-money.entities.prices :as prices]
             [clj-money.reports :refer [sum]]))
@@ -33,8 +34,8 @@
   ([account]
    (report account (t/local-date)))
   ([account as-of]
-   (let [records (conj (->> (entities/select {:lot/account account
-                                            :lot/shares-owned [:!= 0M]})
+   (let [records (conj (->> (lots/select {:lot/account account}
+                                         :open? true)
                             (group-by (comp :id :lot/commodity))
                             (map #(summarize-commodity %))
                             (sort-by :report/caption)

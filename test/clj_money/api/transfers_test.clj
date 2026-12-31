@@ -8,6 +8,7 @@
             [dgknght.app-lib.test]
             [clj-money.util :as util]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.factories.user-factory]
             [clj-money.api.test-helper :refer [parse-body
                                                request]]
@@ -112,7 +113,7 @@
          parse-body)
      (entities/select #:transaction{:entity entity
                                     :transaction-date (t/local-date 2016 3 2)})
-     (entities/select {:lot/commodity aapl})]))
+     (lots/select {:lot/commodity aapl})]))
 
 (def ^:private expected-transaction
   #:transaction{:transaction-date (t/local-date 2016 3 2)
@@ -188,7 +189,7 @@
                                    parse-body
                                    (vector (entities/select #:transaction{:entity (find-entity "Personal")
                                                                           :transaction-date (t/local-date 2016 3 2)})
-                                           (entities/select {:lot/commodity (find-commodity "AAPL")})))]
+                                           (lots/select {:lot/commodity (find-commodity "AAPL")})))]
       (is (http-bad-request? response))
       (is (empty? trxs)
           "No transaction is created")

@@ -16,6 +16,7 @@
             [clj-money.transactions :as trxs]
             [clj-money.entities :as entities]
             [clj-money.entities.accounts :as accts]
+            [clj-money.entities.lots :as lots]
             [clj-money.entities.propagation :as prop]
             [clj-money.accounts :as acts]))
 
@@ -775,13 +776,22 @@
             transaction-items
             others)))
 
+(defn- propagate-lot-items
+  "Returns the commodities whose shares are affected by a change to the lot
+  items of a transaction (i.e., a trade or a transfer)"
+  [[before after]]
+  (let [[old-items new-items] (map :transaction/lot-items [before after])]
+    (when (not= old-items new-items)
+      (lots/propagate-lot-items (concat old-items new-items)))))
+
 (defmethod prop/propagate :transaction
   [[before after :as change]]
-  (if after
-    (propagate-transaction change)
-    (concat (propagate-dereferenced-transaction-items change)
-            (map (fn [i] [::db/delete i])
-                 (:transaction/items before)))))
+  (concat (if after
+            (propagate-transaction change)
+            (concat (propagate-dereferenced-transaction-items change)
+                    (map (fn [i] [::db/delete i])
+                         (:transaction/items before))))
+          (propagate-lot-items change)))
 
 (defn- reconciled-items-for-trx
   "Returns the transaction's items that are part of a completed

@@ -16,6 +16,7 @@
             [clj-money.test-helpers :refer [reset-db propagated]]
             [clj-money.util :as util]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.reports :as reports]
             [clj-money.trading :as trading]))
 
@@ -414,7 +415,7 @@
                                     :shares-purchased 100M
                                     :shares-owned 50M
                                     :purchase-price 20M}]
-                             (entities/select #:lot{:commodity commodity
+                             (lots/select #:lot{:commodity commodity
                                                   :account ira}
                                               :sort [[:lot/purchase-date :asc]]))
           "Shares are sold from the most recent lot"))))
@@ -435,7 +436,7 @@
                    :shares-purchased 100M
                    :shares-owned 100M
                    :purchase-price 20M}]
-            (entities/select #:lot{:commodity commodity
+            (lots/select #:lot{:commodity commodity
                                    :account ira}
                              :sort [[:lot/purchase-date :asc]]))
           "Shares are sold from the earliest lot"))))
@@ -516,8 +517,17 @@
       (testing "The affected lots"
         (is (seq-of-maps-like? [#:lot{:shares-purchased 100M
                                       :shares-owned 100M}]
-                               (entities/select {:lot/account ira}))
-            "The shares owned are restored")))))
+                               (lots/select {:lot/account ira}))
+            "The shares owned are restored"))
+      (testing "The commodity"
+        (is (comparable? {:commodity/shares-owned 100M}
+                         (entities/find (find-commodity "AAPL")))
+            "The shares owned are restored"))
+      (testing "The lot items"
+        (is (= [:buy]
+               (map :lot-item/action
+                    (entities/select {} :entity-type :lot-item)))
+            "The lot item for the sale is deleted")))))
 
 (def ^:private transfer-context
   (conj sale-context
@@ -567,7 +577,7 @@
                                       :purchase-price 10M
                                       :shares-purchased 100M
                                       :purchase-date (t/local-date 2016 3 2)}]
-                               (entities/select {:lot/commodity commodity}))
+                               (lots/select {:lot/commodity commodity}))
             "The lot is updated to reflect the new account"))
       (testing "The originating account"
         ; Original account balance was 2,000, we bought 1,000 worth of
@@ -618,7 +628,7 @@
            (entities/count {:transaction/entity entity}))
         "No transaction is created")
     (is (seq-of-maps-like? [#:lot{:account (util/->entity-ref (find-account "IRA"))}]
-                           (entities/select {:lot/commodity (find-commodity "AAPL")}))
+                           (lots/select {:lot/commodity (find-commodity "AAPL")}))
         "The lot stays in the source account")))
 
 (deftest transfer-a-commodity-to-a-commodity-account
@@ -671,7 +681,7 @@
                                       :purchase-price 5M
                                       :shares-purchased 200M
                                       :shares-owned 200M}]
-                               (entities/select #:lot{:commodity commodity}))
+                               (lots/select #:lot{:commodity commodity}))
             "The lots are adjusted correctly"))
       (testing "The lot note"
         (is (comparable? #:lot-note{:transaction-date (t/local-date 2016 3 3)
@@ -717,7 +727,7 @@
                                       :shares-purchased 150M
                                       :shares-owned 150M
                                       :purchase-price 200M}]
-                               (entities/select #:lot{:account account
+                               (lots/select #:lot{:account account
                                                       :commodity commodity})))))))
 
 (def ^:private non-clean-rev-split-context
@@ -742,7 +752,7 @@
         (is (seq-of-maps-like?
               [#:lot{:shares-purchased 100M
                      :shares-owned 100M}]
-              (entities/select #:lot{:account account
+              (lots/select #:lot{:account account
                                      :commodity commodity}))
             "Shares are rounded correctly"))
       (testing "Selling all remaining shares"
@@ -752,10 +762,10 @@
                               :shares 100M
                               :value 8000M})
         (is (empty?
-              (entities/select
+              (lots/select
                 #:lot{:account account
-                      :commodity commodity
-                      :shares-owned [:!= 0M]}))
+                      :commodity commodity}
+                :open? true))
             "All lots are emptied")))))
 
 (def ^:private gains-context
@@ -940,7 +950,7 @@
                                       :purchase-date (t/local-date 2016 3 2)}]
                                (sort-by :lot/shares-owned
                                         >
-                                        (entities/select {:lot/commodity commodity})))
+                                        (lots/select {:lot/commodity commodity})))
             "The source lot is reduced and a new lot holds the transferred shares")
         (is (= 2 (count (:transfer/lots result)))
             "Both lots are returned"))

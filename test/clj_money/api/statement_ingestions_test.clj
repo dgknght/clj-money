@@ -28,6 +28,7 @@
                                             find-commodity
                                             find-transaction]]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.web.test-handler :refer [build-app]]))
 
 (use-fixtures :each reset-db)
@@ -664,7 +665,7 @@
         (is (every? #(= :pending (:transaction/review-status %)) created)
             "The new transactions await review"))
       (is (= [15M 10M]
-             (->> (entities/select #:lot{:commodity (find-commodity "AAPL")}
+             (->> (lots/select #:lot{:commodity (find-commodity "AAPL")}
                                    :sort [:lot/purchase-date])
                   (mapv :lot/shares-owned)))
           "The sale is taken from the oldest lot")
@@ -783,11 +784,11 @@
                                                  :source :ingestion}))
           "The new transactions are removed")
       (is (= [20M 10M]
-             (->> (entities/select #:lot{:commodity (find-commodity "AAPL")}
+             (->> (lots/select #:lot{:commodity (find-commodity "AAPL")}
                                    :sort [:lot/purchase-date])
                   (mapv :lot/shares-owned)))
           "The lots sold from are restored")
-      (is (empty? (entities/select #:lot{:commodity (find-commodity "MSFT")
+      (is (empty? (lots/select #:lot{:commodity (find-commodity "MSFT")
                                          :purchase-date (t/local-date 2026 9 15)}))
           "The lot bought with the dividend is removed")
       (is (nil? (account-reconciliation "IRA"))

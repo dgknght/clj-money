@@ -5,6 +5,7 @@
             [dgknght.app-lib.validation :as v]
             [clj-money.util :as util]
             [clj-money.dates :as dates]
+            [clj-money.lots :as lots]
             [clj-money.entities :as entities]
             [clj-money.entities.propagation :as prop]))
 
@@ -79,9 +80,9 @@
   "Returns the commodity with :commodity/shares-owned set to the
   sum of shares-owned across all lots for that commodity."
   [commodity]
-  (let [shares (->> (entities/select
-                      #:lot{:commodity (util/->entity-ref commodity)
-                            :shares-owned [:> 0]})
+  (let [shares (->> (lots/select
+                      {:lot/commodity (util/->entity-ref commodity)}
+                      :open? true)
                     (map :lot/shares-owned)
                     (reduce + 0M))]
     (assoc commodity :commodity/shares-owned shares)))

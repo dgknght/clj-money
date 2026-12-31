@@ -427,7 +427,9 @@
   (map #(assoc % :account/value (fetch-balance data %))
        accounts))
 
-(def ^:private acquisition?
+(def acquisition?
+  "Returns true if the lot item added shares to its lot, by a purchase or
+  by receiving them in a transfer"
   (comp boolean #{:buy :receive} :lot-item/action))
 
 (defn- append-lot-items

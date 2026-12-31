@@ -22,6 +22,7 @@
                                             account-ref]]
             [clj-money.accounts :refer [system-tagged?]]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.entities.schema :as schema]
             [clj-money.reports.balance-sheet :as balance-sheet]
             [clj-money.reports.income-statement :as income-statement]
@@ -579,7 +580,7 @@
                                     :shares-purchased 100M
                                     :shares-owned 100M
                                     :purchase-price 10M}]
-                             (entities/select #:lot{:account (account-ref "401k")}))
+                             (lots/select #:lot{:account (account-ref "401k")}))
           "The lots can be retrieved")
       (is (seq-of-maps-like? [#:price{:trade-date (t/local-date 2015 1 17)
                                       :value 10M}
@@ -773,11 +774,11 @@
                      :purchase-price 4.975M ; 100 shares at $9.95/share
                      :commodity (util/->entity-ref aapl)
                      :account (util/->entity-ref ira)}]
-              (entities/select {:lot/commodity aapl}))
+              (lots/select {:lot/commodity aapl}))
             "The shares lost due to reverse split are subtracted from the lot"))
 
       (testing "lot notes"
-        (let [lot (entities/find-by {:lot/commodity aapl})]
+        (let [lot (first (lots/select {:lot/commodity aapl}))]
           (is (seq-of-maps-like?
                 [#:lot-note{:transaction-date (t/local-date 2015 4 1)
                             :memo "2 for 1 split"

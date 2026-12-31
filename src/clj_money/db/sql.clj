@@ -75,7 +75,7 @@
                   :child? :transaction-item/action
                   :children-key :transaction/items}
                  {:foreign-ref-key :lot-item/transaction
-                  :child? :lot-item/value
+                  :child? :lot-item/action
                   :children-key :transaction/lot-items}]})
 
 (defn- scrub-values

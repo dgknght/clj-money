@@ -3,7 +3,9 @@
             [clj-money.db :as db :refer [unserialize-id]]
             [clj-money.authorization :refer [authorize]
              :as authorization]
+            [clj-money.accounts :refer [acquisition?]]
             [clj-money.entities :as entities]
+            [clj-money.lots :as lots]
             [clj-money.authorization.lots]
             [clj-money.authorization.transaction-items]))
 
@@ -15,13 +17,25 @@
           entities/find
           (authorize ::authorization/show authenticated)))
 
+;; The lot attributes that are derived from the item that acquired the shares
+(def ^:private acquisition-attributes
+  {:lot/shares-purchased :lot-item/shares
+   :lot/purchase-price :lot-item/price})
+
+(defn- fetch-history
+  [entity attr]
+  (if-let [item-attr (acquisition-attributes attr)]
+    (if-let [item (->> (lots/items [entity])
+                       (filter acquisition?)
+                       first)]
+      (db/history (db/storage) (:id item) item-attr)
+      [])
+    (db/history (db/storage) (:id entity) attr)))
+
 (defn- index
   [{:keys [params] :as req}]
   (if-let [entity (find-and-auth req)]
-    (api/response
-      (db/history (db/storage)
-                  (:id entity)
-                  (keyword (:attr params))))
+    (api/response (fetch-history entity (keyword (:attr params))))
     api/not-found))
 
 (def routes

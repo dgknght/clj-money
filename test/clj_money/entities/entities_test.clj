@@ -410,9 +410,6 @@
                 :permissions {:account #{:index :show}}}
         #:lot{:account "Checking"
               :commodity "AAPL"
-              :purchase-price 12.34M
-              :shares-purchased 10M
-              :shares-owned 10M
               :purchase-date (t/local-date 2017 3 2)}
         #:lot-note{:lots [["Checking" "AAPL" (t/local-date 2017 3 2)]]
                    :transaction-date (t/local-date 2017 3 2)
