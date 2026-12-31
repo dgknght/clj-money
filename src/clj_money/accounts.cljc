@@ -72,7 +72,12 @@
                             (mapcat (juxt :account/value :account/children-value))
                             (filter identity)
                             (reduce d/+ 0M))
-        children-cost-basis (sum :account/cost-basis {:allow-nil? true} children)
+        ; Without a cost basis (cash, or shares without any lots), a child is
+        ; counted at its current value, so that it adds nothing to the gain
+        children-cost-basis (sum (some-fn :account/cost-basis
+                                          :account/total-value)
+                                 {:allow-nil? true}
+                                 children)
         value (:account/value account 0M)
         cost-basis (d/+ children-cost-basis value)
         total-value (d/+ children-value value)]
@@ -81,7 +86,7 @@
                     :account/total-value total-value
                     :account/has-children? true}
 
-             (not (d/zero? children-cost-basis))
+             (some :account/cost-basis children)
              (assoc :account/cost-basis cost-basis
                     :account/gain (d/- total-value cost-basis))))))
 

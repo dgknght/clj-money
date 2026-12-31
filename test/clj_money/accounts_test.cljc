@@ -855,3 +855,27 @@
                                       (d -100)
                                       (d -10)))
         "A balance above a negative minimum isn't warned about")))
+
+(deftest nest-accounts-with-and-without-a-cost-basis
+  (let [parent (->> [{:id 1
+                      :account/name "Investments"
+                      :account/type :asset
+                      :account/value (d 50)}
+                     {:id 2
+                      :account/name "Savings"
+                      :account/type :asset
+                      :account/parent {:id 1}
+                      :account/value (d 100)}
+                     {:id 3
+                      :account/name "Fund"
+                      :account/type :asset
+                      :account/parent {:id 1}
+                      :account/value (d 12)
+                      :account/cost-basis (d 10)}]
+                    accounts/nest
+                    (mapcat :accounts)
+                    first)]
+    (is (= (d 160) (:account/cost-basis parent))
+        "The value of a child without a cost basis is included in the cost basis")
+    (is (= (d 2) (:account/gain parent))
+        "Only a child with a cost basis contributes to the gain")))

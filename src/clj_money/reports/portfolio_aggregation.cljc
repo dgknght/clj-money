@@ -65,8 +65,8 @@
     :as account}
    depth
    parent-ids]
-  (let [cost-basis (or cost-basis value)
-        gain (or gain (d/- value cost-basis))
+  (let [cost-basis (or cost-basis total-value)
+        gain (or gain (d/- total-value cost-basis))
         child-depth (inc depth)
         child-parent-ids (conj parent-ids id)
         shared {:id id
