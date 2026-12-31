@@ -33,6 +33,7 @@
             [clj-money.accounts :refer [find-by-path]]
             [clj-money.account-history :as hist]
             [clj-money.chart :refer [chart]]
+            [clj-money.reports.portfolio-aggregation :as portfolio-agg]
             [clj-money.api.budgets :as bdt]
             [clj-money.api.transaction-items :as trx-items]
             [clj-money.api.reports :as rpt]))
@@ -579,12 +580,12 @@
   [page-state]
   (+busy)
   (let [opts (get-in @page-state [:portfolio :options])]
-    (swap! page-state update-in [:portfolio] dissoc :report)
-    (rpt/portfolio (:filter opts)
+    (swap! page-state update-in [:portfolio] dissoc :accounts)
+    (rpt/portfolio (select-keys opts [:as-of])
                    :callback -busy
                    :on-success #(swap! page-state
                                        assoc-in
-                                       [:portfolio :report]
+                                       [:portfolio :accounts]
                                        %))))
 
 ; A row is shown once every row it's nested under is expanded, so only the
@@ -595,10 +596,7 @@
 
 (defn- toggle-visibility
   [state id]
-  (let [aggregate (get-in state [:portfolio
-                                 :options
-                                 :filter
-                                 :aggregate])]
+  (let [aggregate (get-in state [:portfolio :options :aggregate])]
     (update-in state
                [:portfolio :options aggregate :visible-ids]
                (fn [ids]
@@ -666,8 +664,10 @@
 
 (defn- render-portfolio
   [page-state]
-  (let [report (r/cursor page-state [:portfolio :report])
-        aggregate (r/cursor page-state [:portfolio :options :filter :aggregate])
+  (let [accounts (r/cursor page-state [:portfolio :accounts])
+        aggregate (r/cursor page-state [:portfolio :options :aggregate])
+        report (make-reaction #(when (seq @accounts)
+                                 (portfolio-agg/aggregate @aggregate @accounts)))
         visible-ids (make-reaction #(get-in @page-state [:portfolio :options @aggregate :visible-ids]))
         ; the ids of the rows that have rows nested under them
         parent-ids (make-reaction #(set (mapcat :report/parent-ids @report)))]
@@ -684,7 +684,7 @@
          [:th.text-end.d-none.d-md-table-cell "G/L %"]]]
        [:tbody
         (cond
-          (nil? @report)
+          (nil? @accounts)
           [:tr [:td.text-center {:col-span 7} (bs/spinner)]]
 
           (seq @report)
@@ -702,24 +702,22 @@
 (defn- portfolio-options
   [page-state]
   (let [options (r/cursor page-state [:portfolio :options])
-        current-nav (r/cursor options [:filter :aggregate])]
+        current-nav (r/cursor options [:aggregate])]
     (fn []
       [:<>
        (bs/nav-pills {:class "mb-2"} (map (fn [id]
                                             {:id id
                                              :label (humanize id)
-                                             :nav-fn (fn []
-                                                       (reset! current-nav id)
-                                                       (load-report page-state))
+                                             :nav-fn #(reset! current-nav id)
                                              :active? (= id @current-nav)})
                                           [:by-account :by-commodity]))
-       [forms/date-field options [:filter :as-of]]])))
+       [forms/date-field options [:as-of]]])))
 
 (defn- portfolio-header
   [page-state]
   (let [selected (r/cursor page-state [:selected])
         hide? (make-reaction #(not= :portfolio @selected))
-        as-of (r/cursor page-state [:portfolio :options :filter :as-of])]
+        as-of (r/cursor page-state [:portfolio :options :as-of])]
     (fn []
       [:span {:class (when @hide? "d-none")}
        (format-date @as-of)])))
@@ -989,8 +987,8 @@
                                      :hide-zeros? true
                                      :depth 0}}
            :budget {:options {:depth 0}}
-           :portfolio {:options {:filter {:aggregate :by-account
-                                          :as-of (t/today)}
+           :portfolio {:options {:aggregate :by-account
+                                 :as-of (t/today)
                                  :by-account {:visible-ids #{}}
                                  :by-commodity {:visible-ids #{}}}}
            :account-history {:options {:account-ids []

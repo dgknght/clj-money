@@ -451,15 +451,15 @@
                 :value  1000M}))
 
 (defn- get-portfolio-report
-  [email & {:keys [content-type]
+  [email & {:keys [content-type aggregate]
             :or {content-type "application/edn"}}]
   (let [entity (find-entity "Personal")]
-    (-> (request :get (str (path :api
-                                 :entities
-                                 (:id entity)
-                                 :reports
-                                 :portfolio)
-                           "?aggregate=by-account")
+    (-> (request :get (cond-> (path :api
+                                    :entities
+                                    (:id entity)
+                                    :reports
+                                    :portfolio)
+                        aggregate (str "?aggregate=" aggregate))
                  :content-type content-type
                  :user (find-user email))
         app
@@ -468,11 +468,11 @@
 (defn- assert-successful-portfolio-report
   [{:as response :keys [parsed-body]}]
   (is (http-success? response))
-  (is (= ["IRA" "Total"]
+  (is (= #{"IRA" "AAPL"}
          (->> parsed-body
-              (filter header?)
-              (map caption)))
-      "The body contains the correct captions"))
+              (map (some-fn :account/name :name))
+              set))
+      "The body contains the accounts that hold cash or shares"))
 
 (defn- assert-blocked-portfolio-report
   [response]
@@ -487,6 +487,21 @@
       (assert-successful-portfolio-report
         (get-portfolio-report "john@doe.com"
                               :content-type "application/json")))))
+
+; money-cli relies on the server to aggregate the report
+(deftest a-user-can-get-an-aggregated-portfolio-report
+  (with-context portfolio-context
+    (doseq [content-type ["application/edn" "application/json"]
+            [aggregate expected] {"by-account" ["IRA" "Total"]
+                                  "by-commodity" ["USD" "AAPL" "Total"]}]
+      (testing (str aggregate " as " content-type)
+        (let [{:as response :keys [parsed-body]}
+              (get-portfolio-report "john@doe.com"
+                                    :aggregate aggregate
+                                    :content-type content-type)]
+          (is (http-success? response))
+          (is (= expected (headers parsed-body))
+              "The body contains the rows of the report"))))))
 
 (deftest a-user-cannot-get-a-portfolio-report-for-anothers-entity
  (with-context portfolio-context

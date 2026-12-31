@@ -7,6 +7,7 @@
             [clj-money.dates :as dates]
             [clj-money.entities :as entities]
             [clj-money.reports.portfolio :as portfolio]
+            [clj-money.reports.portfolio-aggregation :as portfolio-agg]
             [clj-money.monitor-cache :as monitor-cache]
             [clj-money.report-cache :as report-cache]
             [clj-money.web.system :as system])
@@ -51,18 +52,21 @@
 (defn- portfolio-params
   [entity {:keys [params]}]
   (-> params
-      (select-keys [:aggregate :as-of])
-      (update-in-if [:aggregate] keyword)
+      (select-keys [:as-of])
       (update-in-if [:as-of] dates/unserialize-local-date)
       (assoc :entity entity)))
 
+; The web client aggregates the accounts itself. Other clients (money-cli)
+; specify how to aggregate them, and get the rows of the report.
 (defn- portfolio
-  [req]
-  (or (some-> (fetch-entity req)
-              (portfolio-params req)
-              portfolio/report
-              api/response)
-      api/not-found))
+  [{{:keys [aggregate]} :params :as req}]
+  (if-let [entity (fetch-entity req)]
+    (let [accounts (portfolio/report (portfolio-params entity req))]
+      (api/response
+        (if aggregate
+          (portfolio-agg/aggregate (keyword aggregate) accounts)
+          accounts)))
+    api/not-found))
 
 (defn- budget-opts
   [params]

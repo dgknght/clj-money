@@ -53,9 +53,6 @@
            {}
            (add-error-handler opts "Unable to retrieve the budget monitors: %s")))
 
-(def ^:private default-portfolio-report
-  {:aggregate :by-account})
-
 (defn- portfolio-report-url
   [report]
   (str (api/path :entities
@@ -63,15 +60,13 @@
                  :reports
                  :portfolio)
        "?"
-       (-> report
-           (update-in-if [:as-of] serialize-local-date)
-           (update-in-if [:aggregate] name)
-           map->query-string)))
+       (map->query-string
+         (update-in-if report [:as-of] serialize-local-date))))
 
 (defn portfolio
+  "Fetches the valued accounts for the portfolio report, to be passed to
+  clj-money.reports.portfolio-aggregation/aggregate"
   [report & {:as opts}]
-  (-> default-portfolio-report
-      (merge report)
-      portfolio-report-url
-      (api/get {}
-               (add-error-handler opts "Unable to retrieve the portfolio report: %s"))))
+  (api/get (portfolio-report-url report)
+           {}
+           (add-error-handler opts "Unable to retrieve the portfolio report: %s")))

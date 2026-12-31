@@ -10,9 +10,14 @@
             [clj-money.test-context :refer [with-context
                                             find-entity]]
             [clj-money.reports.portfolio :as portfolio]
+            [clj-money.reports.portfolio-aggregation :refer [aggregate]]
             [clj-money.test-helpers :refer [reset-db]]))
 
 (use-fixtures :each reset-db)
+
+(defn- report-rows
+  [method options]
+  (aggregate method (portfolio/report options)))
 
 (defn- test-portfolio
   [as-of grouping]
@@ -20,9 +25,9 @@
         expected (get-in fixtures/expected-portfolio-report
                          [grouping as-of])]
     (is (seq-of-maps-like? expected
-                           (portfolio/report {:aggregate grouping
-                                              :entity entity
-                                              :as-of as-of}))
+                           (report-rows grouping
+                                        {:entity entity
+                                         :as-of as-of}))
         "The data reflects the commodities owned and their values of the specified date")))
 
 (deftest get-a-portfolio-report
@@ -39,18 +44,18 @@
 (deftest portfolio-with-nested-trading-account
   (with-context fixtures/nested-portfolio-context
     (let [entity (entities/find (find-entity "Personal"))
-          result (portfolio/report {:aggregate :by-account
-                                    :entity entity
-                                    :as-of (t/local-date 2015 4 30)})]
+          result (report-rows :by-account
+                              {:entity entity
+                               :as-of (t/local-date 2015 4 30)})]
       (is (seq (remove #(= :summary (:report/style %)) result))
           "Trading accounts nested under a parent appear in the portfolio report"))))
 
 (deftest portfolio-with-cash-only-nested-trading-account
   (with-context fixtures/cash-only-nested-portfolio-context
     (let [entity (entities/find (find-entity "Personal"))
-          result (portfolio/report {:aggregate :by-account
-                                    :entity entity
-                                    :as-of (t/local-date 2015 4 30)})]
+          result (report-rows :by-account
+                              {:entity entity
+                               :as-of (t/local-date 2015 4 30)})]
       (is (seq (remove #(= :summary (:report/style %)) result))
           "A cash-only trading account nested under a parent appears in the portfolio report"))))
 
@@ -67,11 +72,11 @@
 (deftest portfolio-rows-have-unique-ids
   (with-context same-day-lots-portfolio-context
     (let [entity (entities/find (find-entity "Personal"))]
-      (doseq [aggregate [:by-account :by-commodity]]
-        (testing (name aggregate)
-          (let [ids (->> (portfolio/report {:aggregate aggregate
-                                            :entity entity
-                                            :as-of (t/local-date 2015 4 30)})
+      (doseq [method [:by-account :by-commodity]]
+        (testing (name method)
+          (let [ids (->> (report-rows method
+                                      {:entity entity
+                                       :as-of (t/local-date 2015 4 30)})
                          (remove #(= :summary (:report/style %)))
                          (map :id))]
             (is (not-any? nil? ids)
@@ -96,11 +101,11 @@
 (deftest portfolio-excludes-closed-accounts
   (with-context closed-accounts-portfolio-context
     (let [entity (entities/find (find-entity "Personal"))]
-      (doseq [aggregate [:by-account :by-commodity]]
-        (testing (name aggregate)
-          (let [captions (->> (portfolio/report {:aggregate aggregate
-                                                 :entity entity
-                                                 :as-of (t/local-date 2015 4 30)})
+      (doseq [method [:by-account :by-commodity]]
+        (testing (name method)
+          (let [captions (->> (report-rows method
+                                           {:entity entity
+                                            :as-of (t/local-date 2015 4 30)})
                               (map :report/caption)
                               set)]
             (is (not-any? #(re-find #"MSFT" %) captions)
@@ -121,9 +126,9 @@
 (deftest portfolio-rows-identify-their-parents
   (with-context fixtures/portfolio-context
     (let [entity (entities/find (find-entity "Personal"))
-          report #(portfolio/report {:aggregate %
-                                     :entity entity
-                                     :as-of (t/local-date 2015 4 30)})]
+          report #(report-rows %
+                               {:entity entity
+                                :as-of (t/local-date 2015 4 30)})]
       (testing "by account"
         (is (= [["401k" []]
                 ["Cash" ["401k"]]
@@ -151,3 +156,25 @@
                 ["Total" []]]
                (captions-with-parents (report :by-commodity)))
             "Each row lists the commodity row it's nested under")))))
+
+(def ^:private no-transactions-context
+  [#:user{:first-name "John"
+          :last-name "Doe"
+          :email "john@doe.com"
+          :password "Please001!"}
+   #:entity{:name "Personal"
+            :user "john@doe.com"}
+   #:commodity{:name "US Dollar"
+               :entity "Personal"
+               :symbol "USD"
+               :type :currency}
+   #:account{:name "IRA"
+             :type :asset
+             :system-tags #{:trading}
+             :entity "Personal"}])
+
+(deftest portfolio-for-an-entity-without-transactions
+  (with-context no-transactions-context
+    (is (empty? (portfolio/report {:entity (entities/find (find-entity "Personal"))
+                                   :as-of (t/local-date 2015 4 30)}))
+        "An account that has never held anything is excluded")))

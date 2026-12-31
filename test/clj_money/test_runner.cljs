@@ -34,6 +34,7 @@
             [clj-money.return-path-test]
             [clj-money.commands-test]
             [clj-money.nav-test]
+            [clj-money.reports.portfolio-aggregation-test]
             [clj-money.calendar-test]))
 
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
@@ -75,4 +76,5 @@
     'clj-money.return-path-test
     'clj-money.commands-test
     'clj-money.nav-test
+    'clj-money.reports.portfolio-aggregation-test
     'clj-money.calendar-test))

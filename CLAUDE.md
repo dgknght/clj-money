@@ -39,6 +39,18 @@ When a feature or a bug fix requires a changes to one of these libraries,
 create an issue in their forgejo repository rather than making the change
 directly.
 
+## API clients
+
+The web client isn't the only user of the API. `money-cli` (source at
+`../money-cli`) also depends on it, and installed copies aren't updated along
+with the server.
+
+- Before changing an endpoint's path, parameters or response, search
+  `../money-cli/src` for uses of it.
+- Keep the change backward compatible. If that isn't possible, raise it
+  before making the change, and create an issue in the `money-cli` repository
+  for the work needed there.
+
 ## Forgejo issues
 
 - The `from:*` labels (`from:ice-box`, `from:backlog`, `from:in-progress`,

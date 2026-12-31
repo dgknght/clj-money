@@ -297,6 +297,14 @@ function. Code shared by more than one report, such as
 `valuate-accounts` and `summarize-account-type`, stays in
 `clj-money.reports`.
 
+The portfolio report is the exception to the server building the rows of a
+report. `reports.portfolio/report` returns the valued accounts with their
+lots, and the client turns them into rows with
+`reports.portfolio-aggregation/aggregate` (cljc), so switching between by
+account and by commodity doesn't fetch anything. The API returns the rows
+instead when it's given `aggregate` (`by-account` or `by-commodity`), which
+money-cli (`../money-cli`) depends on.
+
 ## Report Cache (`report_cache.clj`)
 
 The balance sheet, income statement, and budget reports are fetched through
