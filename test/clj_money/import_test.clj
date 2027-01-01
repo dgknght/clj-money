@@ -192,6 +192,18 @@
   (with-context gnucash-context
     (test-import)))
 
+(deftest use-the-time-zone-of-the-import
+  (with-context gnucash-context
+    (let [entity (-> (find-import "Personal")
+                     (assoc-in [:import/options :time-zone] "America/New_York")
+                     execute-import
+                     :entity)]
+      (is (= [(t/local-date 2015 1 16)]
+             (map :reconciliation/end-of-period
+                  (entities/select {:account/entity entity}
+                                   :entity-type :reconciliation)))
+          "The reconciliation has the date in the specified time zone"))))
+
 (deftest changes-are-not-published-during-an-import
   (with-context gnucash-context
     (let [publisher (ig/init-key ::entities/publisher {})
@@ -496,6 +508,15 @@
 (deftest import-a-simple-edn-file
   (with-context edn-context
     (test-import)))
+
+(deftest a-time-zone-is-not-the-path-to-an-account
+  (with-context edn-context
+    (let [{:keys [entity]} (-> (find-import "Personal")
+                               (assoc-in [:import/options :time-zone] "Checking")
+                               execute-import)]
+      (is entity "The import succeeds")
+      (is (not (contains? (:entity/settings entity) :settings/time-zone))
+          "An account with the name of the time zone isn't added to the settings"))))
 
 (def ^:private ext-context
   (conj base-context

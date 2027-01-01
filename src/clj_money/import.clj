@@ -29,7 +29,10 @@
                       e#)))))
 
 (defmulti read-source
-  (fn [source-type & _]
+  "Reads the input streams and returns a channel of import records.
+
+  The options are those of the import (:import/options)."
+  (fn [source-type _inputs _options]
     source-type))
 
 (defn- assoc-warning
@@ -73,10 +76,18 @@
       (recur parent (str (:account/name parent) "/" path))
       path)))
 
+;; The import options that hold the path to an account
+(def ^:private account-options
+  [:lt-capital-gains-account
+   :st-capital-gains-account
+   :lt-capital-loss-account
+   :st-capital-loss-account])
+
 (defn- update-entity-investing-account
   [entity account {:as context :keys [accounts]}]
   (let [path (build-path account accounts)]
-    (if-let [setting (->> (get-in context [:import :import/options])
+    (if-let [setting (->> (select-keys (get-in context [:import :import/options])
+                                       account-options)
                           (filter #(= path (second %)))
                           ffirst)]
       (assoc-in entity
@@ -811,9 +822,9 @@
   import context, with ::abend? set if a fatal error stopped the import."
   [contents source-type {:keys [import entity out-chan]}]
   (with-tracing [span "import/records"]
-    (let [result (->> contents
-                      (map ->input-stream)
-                      (read-source source-type)
+    (let [result (->> (read-source source-type
+                                   (map ->input-stream contents)
+                                   (:import/options import))
                       (a/transduce
                         (comp (filter-import)
                               import-record

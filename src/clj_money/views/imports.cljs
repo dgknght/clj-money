@@ -14,10 +14,12 @@
                                          format-date-time]]
             [dgknght.app-lib.dom :refer [set-focus]]
             [dgknght.app-lib.html :as html]
-            [dgknght.app-lib.forms :refer [text-field]]
+            [dgknght.app-lib.forms :refer [select-field
+                                           text-field]]
             [dgknght.app-lib.notifications :as notify]
             [dgknght.app-lib.forms-validation :as v]
             [clj-money.dates :as dates]
+            [clj-money.time-zones :as time-zones]
             [clj-money.icons :refer [icon icon-with-text]]
             [clj-money.components :refer [button]]
             [clj-money.dnd :as dnd]
@@ -344,7 +346,8 @@
 (defn- import-form
   [page-state]
   (let [import-data (r/cursor page-state [:import-data])
-        disallow-submit (make-reaction #(not (seq (:files @import-data))))]
+        disallow-submit (make-reaction #(not (seq (:files @import-data))))
+        time-zones (time-zones/all)]
     (fn []
       [:form {:no-validate true
               :on-submit (fn [e]
@@ -356,6 +359,13 @@
         [:div.card-header [:strong "Import Entity"]]
         [:div.card-body
          [text-field import-data [:entity-name] {:validations #{::v/required}}]
+         [select-field
+          import-data
+          [:options :time-zone]
+          time-zones
+          {:caption "Time zone"}]
+         [:p.text-body-secondary
+          "The time zone where the GnuCash file was last reconciled. It's used to read the reconciliation dates."]
          [:div#import-source.drop-zone.bg-primary.text-light
           {:on-drag-over #(.preventDefault %)
            :on-drop (file-drop import-data)}
@@ -393,7 +403,7 @@
                   :class "btn-primary"
                   :on-click (fn []
                               (swap! page-state assoc
-                                     :import-data {})
+                                     :import-data {:options {:time-zone (time-zones/current)}})
                               (set-focus "entity-name"))}
            :icon :plus
            :caption "Add"}]]

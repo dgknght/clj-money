@@ -5,6 +5,7 @@
             [clj-money.accounts-test]
             [clj-money.budgets-test]
             [clj-money.util-test]
+            [clj-money.time-zones-test]
             [clj-money.validation-test]
             [clj-money.transactions-test]
             [clj-money.scheduled-transactions-test]
@@ -48,6 +49,7 @@
     'clj-money.accounts-test
     'clj-money.budgets-test
     'clj-money.util-test
+    'clj-money.time-zones-test
     'clj-money.validation-test
     'clj-money.transactions-test
     'clj-money.scheduled-transactions-test

@@ -35,4 +35,8 @@
  {:db/ident :import-option/st-capital-loss-account
   :db/valueType :db.type/string
   :db/cardinality :db.cardinality/one
-  :db/doc "The path to the account where short-term capital gains are recorded"}]
+  :db/doc "The path to the account where short-term capital gains are recorded"}
+ {:db/ident :import-option/time-zone
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "The name of the time zone in which the GnuCash file was saved, e.g. America/Chicago"}]

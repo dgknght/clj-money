@@ -30,7 +30,8 @@
            :options {:lt-capital-gains-account "Investments/Long-Term Gains"
                      :st-capital-gains-account "Investments/Short-Term Gains"
                      :lt-capital-loss-account "Long-Term Losses"
-                     :st-capital-loss-account "Short-Term Losses"}
+                     :st-capital-loss-account "Short-Term Losses"
+                     :time-zone "America/New_York"}
            :images [(util/->entity-ref (find-image "sample.gnucash"))]})
 
 (defn- assert-created
@@ -71,6 +72,13 @@
     (assert-invalid (dissoc (attributes) :import/entity-name)
                     {:import/entity-name ["Entity name is required"]})))
  
+(dbtest time-zone-must-exist
+  (with-context import-context
+    (assert-invalid (assoc-in (attributes)
+                              [:import/options :time-zone]
+                              "America/Nowhere")
+                    {:import/options {:time-zone ["Time zone is not a known time zone"]}})))
+
 (dbtest update-an-import
   (with-context existing-imports-context
     (is (comparable? {:import/progress {:account {:total 20

@@ -14,7 +14,7 @@
                        slurp)))
 
 (defmethod read-source :edn
-  [_ inputs]
+  [_ inputs _options]
   (->> inputs
        (mapcat read-input)
        a/to-chan!))

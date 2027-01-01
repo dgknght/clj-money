@@ -3,6 +3,7 @@
             [clojure.java.io :as io]
             [clojure.core.async :as a]
             [clojure.pprint :refer [pprint]]
+            [java-time.api :as t]
             [dgknght.app-lib.core :refer [uuid]]
             [clj-money.factories.user-factory]
             [clj-money.import :refer [read-source]]
@@ -17,13 +18,14 @@
                #((fnil conj []) % record))))
 
 (defn- execute-import
-  [input-path]
+  [input-path & {:as options}]
   (with-redefs [uuid (constantly "00000000000000000000000000000001")]
     (a/<!! (a/reduce
              track-record
              {}
              (read-source :gnucash
-                          [(io/input-stream input-path)])))))
+                          [(io/input-stream input-path)]
+                          options)))))
 
 (defn- execute-test
   [spec-path]
@@ -65,3 +67,20 @@
     (is (= (set (map :import/id reconciliation))
            (set (map :import/reconciliation-id reconciled)))
         "The reconciled items refer to the parent account's reconciliation")))
+
+; The reconciliation in this file is dated 2015-01-15 23:59:59 in Chicago
+(deftest read-a-reconciliation-date-in-a-time-zone
+  (let [end-of-period (fn [& {:as options}]
+                        (-> (execute-import "fixtures/sample.gnucash" options)
+                            :reconciliation
+                            first
+                            :reconciliation/end-of-period))]
+    (is (= (t/local-date 2015 1 15)
+           (end-of-period {:time-zone "America/Chicago"}))
+        "The date is the one in the specified time zone")
+    (is (= (t/local-date 2015 1 16)
+           (end-of-period {:time-zone "America/New_York"}))
+        "The same moment can be another date in another time zone")
+    (is (= (t/local-date 2015 1 15)
+           (end-of-period))
+        "The time zone defaults to America/Chicago")))

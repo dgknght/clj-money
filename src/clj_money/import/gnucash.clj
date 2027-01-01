@@ -612,17 +612,23 @@
     (throw (ex-info (format "Unrecognized account type \"%s\"" (:type record))
                     {:account record}))))
 
+;; Used when the import doesn't specify a time zone
+(def ^:private default-time-zone "America/Chicago")
+
 (defn- parse-reconciliation-date
-  [d]
+  "GnuCash saves the date as the end of the day, in seconds since the epoch,
+  so it takes the time zone where the file was saved to recover the date."
+  [d time-zone]
   (some-> d
           parse-int
           dates/of-epoch-second
-          (dates/at-zone "America/Chicago")
+          (dates/at-zone time-zone)
           t/local-date))
 
 (defmethod ^:private process-record :reconciliation
   [{:keys [account-id] :as record} state]
-  (if-let [end-of-period (parse-reconciliation-date (:last-date record))]
+  (if-let [end-of-period (parse-reconciliation-date (:last-date record)
+                                                     (:time-zone @state))]
     (let [id (s/replace (str (uuid)) #"-" "")]
       (swap! state assoc-in [:reconciliation-ids account-id] id)
       {:import/record-type :reconciliation
@@ -876,8 +882,10 @@
    :scheduled-transaction/date-spec (infer-date-spec record)
    :import/record-type :scheduled-transaction})
 
-(defn- process-records []
-  (let [state (atom {:account-parents {}
+(defn- process-records
+  [{:keys [time-zone]}]
+  (let [state (atom {:time-zone (or time-zone default-time-zone)
+                     :account-parents {}
                      :reconciliation-ids {}})]
     (map #(process-record % state))))
 
@@ -929,10 +937,10 @@
           (xf ch rec))))))
 
 (defmethod read-source :gnucash
-  [_ inputs]
+  [_ inputs options]
   (let [out-chan (a/chan)
         records-chan (a/chan 100 (comp (filter emit-record?)
-                                       (process-records)
+                                       (process-records options)
                                        sort-records
                                        (filter identity)
                                        log-records))]
@@ -1022,15 +1030,14 @@
   "Accepts a path to a gnucash file and creates multiple, smaller files
   that container the same data, returning the paths to the new files"
   [& args]
-  (let [records-chan (a/chan)
-        state (chunk-file-state args)
-        result (a/reduce #(-> %1
-                              (update-in [:records] conj %2)
-                              evaluate-output)
-                         state
-                         records-chan)]
+  (let [state (chunk-file-state args)]
     (println "reading the source file...")
     (with-open [input-stream (FileInputStream. (:input-file state))]
-      (read-source :gnucash [input-stream] records-chan))
-    (process-output (a/<!! result))
+      (->> (read-source :gnucash [input-stream] {})
+           (a/reduce #(-> %1
+                          (update-in [:records] conj %2)
+                          evaluate-output)
+                     state)
+           a/<!!
+           process-output))
     (println "\nDone")))
