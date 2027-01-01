@@ -6,6 +6,15 @@
   "display": "standalone",
   "theme_color": "#6f42c1",
   "background_color": "#ffffff",
+  "share_target": {
+    "action": "/receipts",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "icons": [
     {
       "src": "/images/icon-192.png",

@@ -7,6 +7,8 @@
             [dgknght.app-lib.web :refer [path]]
             [dgknght.app-lib.test-assertions]
             [dgknght.app-lib.test]
+            [clj-http.core :as http]
+            [dgknght.app-lib.web-mocks :refer [with-web-mocks]]
             [clj-money.entities.ref]
             [clj-money.db.ref]
             [clj-money.util :as util]
@@ -142,6 +144,63 @@
         (is (util/id= trx
                       (:receipt-ingestion/transaction retrieved))
             "The receipt-ingestion refers to the transaction")))))
+
+(defn- create-ingestion-from-link
+  [email url]
+  (-> (request :post (path :api
+                           :entities
+                           (:id (find-entity "Personal"))
+                           :receipt-ingestions)
+               :user (find-user email)
+               :body {:url url})
+      ((build-app {:receipt-reader successful-reader}))
+      parse-body))
+
+(def ^:private receipt-page
+  {#"^https://receipts\.example\.com"
+   (fn [_]
+     {:status 200
+      :headers {"content-type" "text/html"}
+      :body (io/input-stream (.getBytes "<p>Kroger</p><p>Total $10.50</p>"))})})
+
+(deftest a-user-can-create-a-receipt-ingestion-from-a-link
+  (with-context
+    (configure-ingestion!)
+    (with-web-mocks [_calls] receipt-page
+      (let [{:keys [parsed-body] :as response} (create-ingestion-from-link
+                                                 "john@doe.com"
+                                                 "https://receipts.example.com/abc")
+            retrieved (some-> parsed-body await-completion)]
+        (is (http-created? response))
+        (is (comparable? #:receipt-ingestion{:status :complete}
+                         retrieved)
+            "The receipt is read")
+        (is (comparable? #:image{:content-type "application/pdf"
+                                 :original-filename "receipt.pdf"}
+                         (some-> retrieved :receipt-ingestion/image entities/find))
+            "The page is stored as a PDF")
+        (is (comparable? #:transaction{:description "Kroger"
+                                       :review-status :pending}
+                         (some-> retrieved :receipt-ingestion/transaction entities/find))
+            "A transaction awaiting review is created")))))
+
+(deftest a-link-that-cant-be-read-is-refused
+  (with-context
+    (let [response (create-ingestion-from-link "john@doe.com" "file:///etc/passwd")]
+      (is (http-bad-request? response))
+      (is (= "That isn't a valid link."
+             (get-in response [:parsed-body :message])))
+      (is (empty? (entities/select #:receipt-ingestion{:entity (find-entity "Personal")}))
+          "No receipt-ingestion is saved"))))
+
+(deftest a-user-cannot-create-a-receipt-ingestion-from-a-link-in-anothers-entity
+  (with-context
+    (with-web-mocks [calls] receipt-page
+      (is (http-not-found? (create-ingestion-from-link
+                             "jane@doe.com"
+                             "https://receipts.example.com/abc")))
+      (is (empty? @calls)
+          "The link isn't requested"))))
 
 (deftest a-user-can-create-a-receipt-ingestion-from-an-email
   (with-context

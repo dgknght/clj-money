@@ -18,6 +18,16 @@
                       {:image [blob filename]}
                       (add-error-handler opts "Unable to upload the receipt: %s")))
 
+(defn create-from-link
+  "Downloads the receipt at the url, and starts reading it. The response is
+  the receipt-ingestion that tracks the progress of the read."
+  [url & {:as opts}]
+  (api/post (api/path :entities
+                      @current-entity
+                      :receipt-ingestions)
+            {:url url}
+            (add-error-handler opts "Unable to read the link: %s")))
+
 (defn get
   "Retrieves the receipt-ingestion, to check on the progress of the read."
   [{:keys [id]} & {:as opts}]

@@ -194,3 +194,16 @@
                                             :quantity 10M
                                             :memo "weekly stuff"}]}))
       "Multiple items are summed"))
+
+(deftest find-a-link-in-a-text-message
+  (doseq [[expected text]
+          {"https://store.com/r/abc?x=1&y=2" "https://store.com/r/abc?x=1&y=2"
+           "https://store.com/r/abc" "Thanks for shopping at Store! Your receipt: https://store.com/r/abc."
+           "HTTP://store.com/r/abc" "See (HTTP://store.com/r/abc)"
+           "https://store.com/1" "Receipt:\nhttps://store.com/1\nReply STOP or visit https://store.com/stop"
+           "https://sq.example.com/u/a1B2" "View your receipt at sq.example.com/u/a1B2, thanks"
+           nil "Your total was $10.50.Thanks for shopping 1/2/2027"}]
+    (is (= expected (receipts/find-link text))
+        text))
+  (is (nil? (receipts/find-link "")))
+  (is (nil? (receipts/find-link nil))))

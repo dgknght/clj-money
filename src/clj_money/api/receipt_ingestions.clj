@@ -10,17 +10,30 @@
             [clj-money.db :refer [unserialize-id]]
             [clj-money.entities :as entities]
             [clj-money.entities.images :as img]
+            [clj-money.ingestion.link :as link]
             [clj-money.ingestion.receipt-processing :as processing]
             [clj-money.web.system :as system]
             [clj-money.authorization.receipt-ingestions]))
 
+(defn- download-image
+  [url user]
+  (let [{:keys [content content-type filename]} (link/download url)]
+    (img/find-or-create #:image{:user user
+                                :original-filename filename
+                                :content-type content-type
+                                :content content})))
+
 (defn- create-image
-  [{{:keys [image]} :params
+  "Stores the receipt, given as an uploaded file (image) or as a link to it
+  (url)"
+  [{{:keys [image url]} :params
     :keys [authenticated]}]
   (util/->entity-ref
-    (img/find-or-create-upload image authenticated)))
+    (if url
+      (download-image url authenticated)
+      (img/find-or-create-upload image authenticated))))
 
-(defn- create
+(defn- create-and-process
   [{:keys [authenticated] {:keys [entity-id]} :params :as req}]
   (let [ingestion (-> #:receipt-ingestion{:entity {:id entity-id}
                                           :status :pending}
@@ -30,6 +43,15 @@
     ; reading the receipt takes a while, so the client polls for the result
     (future (processing/process ingestion (system/component req :receipt-reader)))
     (api/creation-response ingestion)))
+
+(defn- create
+  [req]
+  (try
+    (create-and-process req)
+    (catch clojure.lang.ExceptionInfo e
+      (if (link/unreadable? e)
+        (api/response {:message (ex-message e)} 400)
+        (throw e)))))
 
 (defn- index
   "Returns the receipt-ingestions that created the given transactions

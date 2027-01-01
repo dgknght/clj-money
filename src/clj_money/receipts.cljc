@@ -2,8 +2,24 @@
   (:require #?(:clj [clojure.pprint :refer [pprint]]
                :cljs [cljs.pprint :refer [pprint]])
             [clojure.spec.alpha :as s]
+            [clojure.string :as str]
             [clj-money.decimal :as d]
             [clj-money.dates :as dates]))
+
+(defn find-link
+  "Returns the first link in the text, e.g., a text message from a store,
+  or nil if it has none. A link without a scheme (store.com/abc) is taken
+  to be an https one, but is only recognized if it has a path, so that
+  words run together around a period aren't mistaken for one."
+  [text]
+  (when-let [link (when text
+                    (or (re-find #"(?i)\bhttps?://[^\s<>\"]+" text)
+                        (some->> text
+                                 (re-find #"(?i)(?:^|[\s(<\"])((?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s<>\"]+)")
+                                 second
+                                 (str "https://"))))]
+    ; punctuation at the end belongs to the sentence
+    (str/replace link #"[.,;:!?)\]'\u2019\u201d]+$" "")))
 
 (defn total
   [{:receipt/keys [items]}]

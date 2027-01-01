@@ -245,7 +245,7 @@
                       :failed
                       (do
                         (if (= :not-a-receipt failure-reason)
-                          (notify/info "That file isn't a receipt.")
+                          (notify/info "That isn't a receipt.")
                           (notify/dangerf "Unable to read the receipt: %s" error))
                         (clear-ingestion page-state))
 
@@ -273,31 +273,93 @@
   (clear-ingestion page-state)
   (notify/danger "Unable to read the image."))
 
+(defn- ingest
+  "Submits the receipt with create-fn, one of the functions that create a
+  receipt-ingestion, to be read in the background, then waits for the
+  transaction created from it. Calls on-response, if given, once the
+  server has responded, whether or not it accepted the receipt."
+  [page-state create-fn receipt & {:keys [on-response]
+                                   :or {on-response (constantly nil)}}]
+  (start-reading page-state)
+  (+busy)
+  (create-fn receipt
+             :callback -busy
+             :on-failure (fn [_]
+                           (on-response)
+                           (clear-ingestion page-state))
+             :on-success (fn [ingestion]
+                           (on-response)
+                           (swap! page-state assoc :ingestion ingestion)
+                           (await-ingestion page-state ingestion))))
+
 (defn- ingest-receipt
-  "Uploads the receipt image to be read in the background, then waits
-  for the transaction created from it."
   [page-state image]
   (when image
-    (start-reading page-state)
-    (+busy)
-    (ri/create image
-               :callback -busy
-               :on-failure (fn [_] (clear-ingestion page-state))
-               :on-success (fn [ingestion]
-                             (swap! page-state assoc :ingestion ingestion)
-                             (await-ingestion page-state ingestion)))))
+    (ingest page-state ri/create image)))
+
+(defn- ingest-link
+  "Reads the receipt at the first link in the text, which may be all of the
+  message that holds the link"
+  [page-state text & {:as opts}]
+  (if-let [link (receipts/find-link text)]
+    (do
+      (swap! page-state dissoc :link)
+      (ingest page-state ri/create-from-link link opts))
+    (notify/danger "There's no link in that text.")))
+
+(defn shared-text
+  "Returns the text shared with the app from another one, like a text
+  message, or nil if there is none. The installed app is opened with it in
+  the query string, in the params named by share_target in manifest.json.
+  Which one holds the link depends on the app it's shared from."
+  [query-string]
+  (let [params (js/URLSearchParams. query-string)]
+    (->> ["url" "text" "title"]
+         (keep #(.get params %))
+         (remove string/blank?)
+         (string/join "\n")
+         not-empty)))
+
+(defn- forget-shared-text
+  "Removes the shared text from the address, so that reloading the page
+  doesn't read the receipt again"
+  []
+  (.replaceState js/window.history nil "" js/window.location.pathname))
+
+(defn- ingest-shared-text
+  "Reads the receipt at the link shared with the app, if there is one. The
+  link is left in the address until the server responds, so that it isn't
+  lost if the user has to sign in first."
+  [page-state]
+  (when (and @current-entity
+             (not (:reading? @page-state)))
+    (when-let [text (shared-text js/window.location.search)]
+      (if (receipts/find-link text)
+        (ingest-link page-state text :on-response forget-shared-text)
+        (do
+          (forget-shared-text)
+          (notify/danger "There's no link in the text you shared."))))))
+
+(defn- show-image
+  "Shows the chosen file while it's read, if it's an image"
+  [page-state file]
+  (when (string/starts-with? (.-type file) "image/")
+    (swap! page-state assoc :receipt-image {:blob file
+                                            :url (js/URL.createObjectURL file)})))
 
 (defn- file-input
   "The hidden input whose file chooser, opened by the File button, reads
-  the receipt in the chosen file, an email (an .eml file) or a PDF"
+  the receipt in the chosen file, an email (an .eml file), a PDF, or an
+  image, like a screenshot"
   [page-state]
   [:input.d-none
    {:id "receipt-file"
     :type :file
-    :accept ".eml,message/rfc822,.pdf,application/pdf"
+    :accept ".eml,message/rfc822,.pdf,application/pdf,image/jpeg,image/png,image/webp"
     :on-change (fn [e]
                  (let [target (.-target e)]
                    (when-let [file (some-> target .-files (aget 0))]
+                     (show-image page-state file)
                      (ingest-receipt page-state {:blob file
                                                  :filename (.-name file)})
                      ; allow the same file to be chosen again
@@ -385,8 +447,41 @@
    (icon icon-id :size :medium-large)
    [:span caption]])
 
+(defn- link-source
+  "A tile that shows or hides the form for a link to a receipt"
+  [page-state]
+  [:button.btn.receipt-source
+   {:type :button
+    :title "Click here to read a receipt from a link, like one in a text message."
+    :on-click (fn [_]
+                (if (:link @page-state)
+                  (swap! page-state dissoc :link)
+                  (do
+                    (swap! page-state assoc :link {})
+                    (set-focus "text"))))}
+   (icon :link-45deg :size :medium-large)
+   [:span "Link"]])
+
+(defn- link-form
+  [page-state]
+  (let [link (r/cursor page-state [:link])]
+    (fn []
+      (when @link
+        [:form.mb-3 {:no-validate true
+                     :on-submit (fn [e]
+                                  (.preventDefault e)
+                                  (v/validate link)
+                                  (when (v/valid? link)
+                                    (ingest-link page-state (:text @link))))}
+         [forms/text-field link [:text] {:caption "Link, or the message it's in"
+                                         :validations #{::v/required}}]
+         [:button.btn.btn-primary
+          {:type :submit
+           :title "Click here to read the receipt at this link."}
+          (icon-with-text :check "Read")]]))))
+
 (defn- receipt-sources
-  "The tiles that start reading a receipt from a photo or a file. Shown at
+  "The tiles that start reading a receipt from a photo, a file or a link. Shown at
   the top of the page so they're in view without scrolling on a small
   screen."
   [page-state]
@@ -398,7 +493,9 @@
        "Click here to take or choose a photo of a receipt."]
       [receipt-source
        "receipt-file" :file-earmark-arrow-up "File"
-       "Click here to choose a PDF or an email (.eml file) holding a receipt."]]
+       "Click here to choose a PDF, an image, or an email (.eml file) holding a receipt."]
+      [link-source page-state]]
+     [link-form page-state]
      [file-input page-state]
      ; reading starts as soon as an image is chosen, so the
      ; preview and buttons of the image input aren't needed
@@ -640,6 +737,7 @@
     (new-receipt page-state)
     (load-transactions page-state)
     (load-historical-transactions page-state)
+    (ingest-shared-text page-state)
     (add-watch page-state ::filter-date
                (fn [_ _ old new]
                  (when (not= (:filter-date old) (:filter-date new))
@@ -655,7 +753,9 @@
                                (assoc :transactions [])))
                    (new-receipt page-state)
                    (load-transactions page-state)
-                   (load-historical-transactions page-state))))
+                   (load-historical-transactions page-state)
+                   ; the entity may not have been loaded when the page was
+                   (ingest-shared-text page-state))))
     (fn []
       [:<>
        ; the bottom nav names the page on a small screen

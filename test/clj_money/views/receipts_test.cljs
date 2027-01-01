@@ -84,3 +84,14 @@
       (receipts/abandon-reading page-state))
     (is (not (:reading? @page-state))
         "The form is restored")))
+
+(deftest get-the-text-shared-with-the-app
+  (is (= "Your receipt: https://store.com/r/abc?x=1&y=2"
+         (receipts/shared-text
+           "?title=&text=Your+receipt%3A+https%3A%2F%2Fstore.com%2Fr%2Fabc%3Fx%3D1%26y%3D2"))
+      "A message is decoded")
+  (is (= "https://store.com/r/abc\nYour receipt"
+         (receipts/shared-text "?title=Your+receipt&url=https%3A%2F%2Fstore.com%2Fr%2Fabc"))
+      "The url comes first")
+  (is (nil? (receipts/shared-text ""))
+      "There's none when the page is opened from within the app"))
