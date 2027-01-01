@@ -187,14 +187,12 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d" ; checking
-                                                    :import/reconciled? false}
+                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d"} ; checking
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
                                                     :transaction-item/memo "important memo"
-                                                    :import/account-id "1b71fd298aeca1a18d35b04a7618e76e" ; salary
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "1b71fd298aeca1a18d35b04a7618e76e"}] ; salary
                                :import/record-type :transaction
                                :import/ignore? false}
                               {:transaction/transaction-date #clj-money/local-date "2015-01-04"
@@ -202,13 +200,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 100M
-                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090" ; groceries
-                                                    :import/reconciled? false}
+                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090"} ; groceries
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 100M
-                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d" ; checking
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d"}] ; checking
                                :import/record-type :transaction
                                :import/ignore? false}
                               {:transaction/transaction-date #clj-money/local-date "2015-01-11"
@@ -216,13 +212,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 100M
-                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090" ; groceries
-                                                    :import/reconciled? false}
+                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090"} ; groceries
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 100M
-                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d" ; checking
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d"}] ; checking
                                :import/record-type :transaction
                                :import/ignore? false}
                               {:transaction/transaction-date #clj-money/local-date "2015-01-12"
@@ -230,13 +224,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 10M
                                                     :transaction-item/value 10M
-                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d" ; checking
-                                                    :import/reconciled? false}
+                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d"} ; checking
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 10M
                                                     :transaction-item/value 10M
-                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090" ; groceries
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090"}] ; groceries
                                :import/record-type :transaction
                                :import/ignore? false}
                               {:transaction/transaction-date #clj-money/local-date "2015-01-15"
@@ -244,13 +236,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d" ; checking
-                                                    :import/reconciled? false}
+                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d"} ; checking
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "1b71fd298aeca1a18d35b04a7618e76e" ; salary
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "1b71fd298aeca1a18d35b04a7618e76e"}] ; salary
                                :import/record-type :transaction
                                :import/ignore? false}
 
@@ -259,13 +249,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "fc053b4fc6b94898a5d6fa53ed203bd0" ; 401k
-                                                    :import/reconciled? false}
+                                                    :import/account-id "fc053b4fc6b94898a5d6fa53ed203bd0"} ; 401k
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d" ; checking
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "ed92489659ab879fb9354a3a050fb65d"}] ; checking
                                :import/record-type :transaction
                                :import/ignore? false}
                               {:transaction/transaction-date #clj-money/local-date "2015-01-17"
@@ -273,18 +261,15 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 995M
-                                                    :import/account-id "77bfb9a7eb53ebfd5dd13b22476f58dd" ; apple 401k
-                                                    :import/reconciled? false}
+                                                    :import/account-id "77bfb9a7eb53ebfd5dd13b22476f58dd"} ; apple 401k
                                                    {:transaction-item/action :debit
                                                     :transaction-item/quantity 5M
                                                     :transaction-item/value 5M
-                                                    :import/account-id "2b8b986602a346dc833125c86ef89f72" ; investment expenses
-                                                    :import/reconciled? false}
+                                                    :import/account-id "2b8b986602a346dc833125c86ef89f72"} ; investment expenses
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 1000M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "fc053b4fc6b94898a5d6fa53ed203bd0" ; 401k
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "fc053b4fc6b94898a5d6fa53ed203bd0"}] ; 401k
                                :trade/action :buy
                                :trade/shares 100M
                                :trade/value 995M
@@ -297,13 +282,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 100M
-                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090" ; groceries
-                                                    :import/reconciled? false}
+                                                    :import/account-id "835bfe9b2728976d06e63b90aea8c090"} ; groceries
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 100M
-                                                    :import/account-id "337685830c05f47b2b09734a05a7c1a2" ; credit-card
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "337685830c05f47b2b09734a05a7c1a2"}] ; credit-card
                                :import/record-type :transaction
                                :import/ignore? false}
 
@@ -312,13 +295,11 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "d65092fee5cfdacab77e7b37942675bb" ; apple ira
-                                                    :import/reconciled? false}
+                                                    :import/account-id "d65092fee5cfdacab77e7b37942675bb"} ; apple ira
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 100M
                                                     :transaction-item/value 1000M
-                                                    :import/account-id "77bfb9a7eb53ebfd5dd13b22476f58dd" ; apple 401k
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "77bfb9a7eb53ebfd5dd13b22476f58dd"}] ; apple 401k
                                :trade/action :transfer
                                :transfer/shares 100M
                                :transfer/value 1000M
@@ -333,20 +314,17 @@
                                                     ; TODO add some shares here
                                                     :transaction-item/value 0M
                                                     :transaction-item/quantity 100M
-                                                    :import/account-id "d65092fee5cfdacab77e7b37942675bb" ; apple ira
-                                                    :import/reconciled? false}
+                                                    :import/account-id "d65092fee5cfdacab77e7b37942675bb"} ; apple ira
                                                    {:transaction-item/action :debit
                                                     :transaction-item/quantity 1M
                                                     :transaction-item/value 1M
                                                     :transaction-item/memo "Cash In Lieu"
-                                                    :import/account-id "294fd407b010e07e8fb54a4cab3fbd8c" ; ira
-                                                    :import/reconciled? false}
+                                                    :import/account-id "294fd407b010e07e8fb54a4cab3fbd8c"} ; ira
                                                    {:transaction-item/action :credit
                                                     :transaction-item/quantity 1M
                                                     :transaction-item/value 1M
                                                     :transaction-item/memo "Cash In Lieu"
-                                                    :import/account-id "8c62d43a4feee76da698912d7ff3a6ca" ; other income
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "8c62d43a4feee76da698912d7ff3a6ca"}] ; other income
                                :trade/action :split
                                :split/date #clj-money/local-date "2015-04-01"
                                :split/shares-gained 100M
@@ -359,18 +337,15 @@
                                :transaction/items [{:transaction-item/action :debit
                                                     :transaction-item/quantity 590M
                                                     :transaction-item/value 590M
-                                                    :import/account-id "294fd407b010e07e8fb54a4cab3fbd8c" ; ira
-                                                    :import/reconciled? false}
+                                                    :import/account-id "294fd407b010e07e8fb54a4cab3fbd8c"} ; ira
                                                    {:transaction-item/action :debit
                                                     :transaction-item/quantity 10M
                                                     :transaction-item/value 10M
-                                                    :import/account-id "2b8b986602a346dc833125c86ef89f72" ; investment expenses
-                                                    :import/reconciled? false}
+                                                    :import/account-id "2b8b986602a346dc833125c86ef89f72"} ; investment expenses
                                                    {:transaction-item/action :credit
                                                     :transaction-item/value 600M
                                                     :transaction-item/quantity 100M
-                                                    :import/account-id "d65092fee5cfdacab77e7b37942675bb" ; apple ira
-                                                    :import/reconciled? false}]
+                                                    :import/account-id "d65092fee5cfdacab77e7b37942675bb"}] ; apple ira
                                :trade/action :sell
                                :trade/date #clj-money/local-date "2015-05-01"
                                :trade/shares 100M

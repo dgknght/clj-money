@@ -44,3 +44,24 @@
 
 (deftest read-gnucash-source-with-scheduled-transactions
   (execute-test "fixtures/gnucash_test/scheduled_transactions.edn"))
+
+(deftest read-gnucash-source-with-a-parent-account-reconciliation
+  (let [{:keys [account reconciliation transaction]}
+        (execute-import "fixtures/include_children_reconciliation.gnucash")
+        account-id (fn [n]
+                     (->> account
+                          (filter #(= n (:account/name %)))
+                          first
+                          :import/id))
+        reconciled (->> transaction
+                        (mapcat :transaction/items)
+                        (filter :import/reconciliation-id))]
+    (is (= [(account-id "Savings")]
+           (map :import/account-id reconciliation))
+        "Only the parent account has a reconciliation")
+    (is (= #{(account-id "Checking")}
+           (set (map :import/account-id reconciled)))
+        "Only the reconciled items in the child account refer to a reconciliation")
+    (is (= (set (map :import/id reconciliation))
+           (set (map :import/reconciliation-id reconciled)))
+        "The reconciled items refer to the parent account's reconciliation")))

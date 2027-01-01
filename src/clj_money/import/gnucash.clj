@@ -591,12 +591,16 @@
 (defmethod ^:private process-record :account
   [{:as record :keys [commodity]} state]
   (if-let [account-type (account-types-map (:type record))]
-    (do
+    (let [ignore? (contains? ignored-accounts (:name record))]
       (swap! state assoc-in [:accounts (:id record)] account-type)
+      ; An ignored account isn't imported, so the accounts below it have no
+      ; ancestors beyond it
+      (when-not ignore?
+        (swap! state assoc-in [:account-parents (:id record)] (:parent record)))
       (cond-> {:import/record-type :account
                :import/id (:id record)
                :import/parent-id (:parent record)
-               :import/ignore? (contains? ignored-accounts (:name record))
+               :import/ignore? ignore?
                :account/type account-type
                :account/name (:name record)}
         commodity (assoc :import/commodity
@@ -617,15 +621,28 @@
           t/local-date))
 
 (defmethod ^:private process-record :reconciliation
-  [record _]
-  (let [end-of-period (parse-reconciliation-date (:last-date record))]
-    (if end-of-period
+  [{:keys [account-id] :as record} state]
+  (if-let [end-of-period (parse-reconciliation-date (:last-date record))]
+    (let [id (s/replace (str (uuid)) #"-" "")]
+      (swap! state assoc-in [:reconciliation-ids account-id] id)
       {:import/record-type :reconciliation
-       :import/id (s/replace (str (uuid)) #"-" "")
+       :import/id id
        :import/include-children? (parse-bool (:include-children record))
-       :import/account-id (:account-id record)
-       :reconciliation/end-of-period end-of-period}
-      (log/warnf "[import] Unable to parse reconciliation date: %s" record))))
+       :import/account-id account-id
+       :reconciliation/end-of-period end-of-period})
+    (log/warnf "[import] Unable to parse reconciliation date: %s" record)))
+
+(defn- find-reconciliation-id
+  "Returns the import ID of the reconciliation for the account, or for its
+  nearest ancestor that has one.
+
+  GnuCash marks a split as reconciled without saying which reconciliation
+  it belongs to, and an account can be reconciled along with its parent."
+  [account-id {:keys [reconciliation-ids account-parents]}]
+  (->> account-id
+       (iterate account-parents)
+       (take-while identity)
+       (some reconciliation-ids)))
 
 (defmulti ^:private refine-trading-transaction
   (fn [transaction]
@@ -734,13 +751,15 @@
       :debit)))
 
 (defn- process-transaction-item
-  [item]
-  (cond-> {:transaction-item/quantity (-> item :quantity parse-decimal)
-           :transaction-item/value (-> item :value parse-decimal)
-           :transaction-item/action (translate-action item)
-           :import/account-id (:account item)
-           :import/reconciled? (= "y" (:reconciled-state item))}
-    (:memo item) (assoc :transaction-item/memo (:memo item))))
+  [{:keys [account reconciled-state] :as item} state]
+  (let [reconciliation-id (when (= "y" reconciled-state)
+                            (find-reconciliation-id account state))]
+    (cond-> {:transaction-item/quantity (-> item :quantity parse-decimal)
+             :transaction-item/value (-> item :value parse-decimal)
+             :transaction-item/action (translate-action item)
+             :import/account-id account}
+      reconciliation-id (assoc :import/reconciliation-id reconciliation-id)
+      (:memo item) (assoc :transaction-item/memo (:memo item)))))
 
 (defn- re-find-any
   [& patterns]
@@ -755,13 +774,13 @@
   (re-find-any #"(?i)^closing( year)? \d{4}"))
 
 (defmethod ^:private process-record :transaction
-  [record _]
+  [record state]
   (refine-trading-transaction
     {:import/record-type :transaction
      :import/ignore? (ignore-trx? (:description record))
      :transaction/description (util/presence-or (:description record)
                                                 "*unspecified*")
-     :transaction/items (map process-transaction-item
+     :transaction/items (map #(process-transaction-item % @state)
                              (:splits record))
      :transaction/transaction-date (-> record
                                        :date-posted
@@ -858,7 +877,8 @@
    :import/record-type :scheduled-transaction})
 
 (defn- process-records []
-  (let [state (atom {})]
+  (let [state (atom {:account-parents {}
+                     :reconciliation-ids {}})]
     (map #(process-record % state))))
 
 (defn- log-records

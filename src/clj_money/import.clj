@@ -389,7 +389,7 @@
 
 (defmethod import-record* :reconciliation
   [{:keys [account-ids] :as context}
-   {:import/keys [account-id include-children?] :as recon}]
+   {:import/keys [id account-id include-children?] :as recon}]
   (if-let [new-id (account-ids account-id)]
     (let [created (-> recon
                       (assoc :reconciliation/balance 0M
@@ -397,12 +397,9 @@
                              :reconciliation/account {:id new-id})
                       purge-import-keys
                       entities/put)]
-      ; We'll use this map later to assocate reconciled transactions
-      ; for this account with this reconciliation
-      (cond-> (update-in context [:account-recons]
-                         (fnil assoc {})
-                         (-> created :reconciliation/account :id)
-                         (:id created))
+      ; We'll use this map later to associate reconciled transaction
+      ; items with this reconciliation
+      (cond-> (assoc-in context [:reconciliation-ids id] (:id created))
         ; include-children? isn't saved with the reconciliation, so keep it
         ; until the reconciliation is finalized
         include-children? (update-in [:include-children-recons]
@@ -415,26 +412,14 @@
               (:reconciliation/end-of-period recon))
       {:reconciliation recon})))
 
-(defn- find-reconciliation-id
-  [old-account-id {:keys [account-ids account-recons account-parents]}]
-  (loop [id (account-ids old-account-id)]
-    (when id
-      (if-let [recon-id (account-recons id)]
-        recon-id
-        (recur (account-parents id))))))
-
-; This is probably pretty specific to the gnucash format
-(defn- refine-recon-info
-  "Given an imported transaction item, if the import/reconciled? attribute is true,
-  add a transaction-item/reconciliation attribute."
-  ([ctx]
-   (if (:account-recons ctx)
-     #(refine-recon-info % ctx)
-     identity))
-  ([{:as item :import/keys [reconciled? account-id]} ctx]
-   (cond-> item
-     reconciled? (assoc :transaction-item/reconciliation
-                        (util/->entity-ref (find-reconciliation-id account-id ctx))))))
+(defn- resolve-reconciliation-reference
+  "Given an imported transaction item, if the import/reconciliation-id
+  attribute identifies an imported reconciliation, add a
+  transaction-item/reconciliation attribute."
+  [{:as item :import/keys [reconciliation-id]} {:keys [reconciliation-ids]}]
+  (if-let [id (get reconciliation-ids reconciliation-id)]
+    (assoc item :transaction-item/reconciliation (util/->entity-ref id))
+    item))
 
 (defn- prepare-trx-items
   [trx ctx]
@@ -445,7 +430,7 @@
                     (remove #(zero? (:transaction-item/quantity %)))
                     (map (fn [item]
                            (-> item
-                               (refine-recon-info ctx)
+                               (resolve-reconciliation-reference ctx)
                                (resolve-account-reference ctx)
                                purge-import-keys)))))))
 
@@ -845,6 +830,7 @@
                          :account-ids {}
                          :account-children {}
                          :account-parents {}
+                         :reconciliation-ids {}
                          :notifications []
                          :sorted-trxs (sorted-map)
                          :entity entity})
